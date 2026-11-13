@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronRight, ShieldAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Legend, TrendChart } from "@/components/analytics/charts";
@@ -60,30 +60,35 @@ export default async function AdminHome({ searchParams }: { searchParams: Promis
         </Card>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader><div><CardTitle>À surveiller</CardTitle><CardDescription>Comptes suspendus, proches de leur quota ou jamais confirmés.</CardDescription></div></CardHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:gap-6 lg:grid-cols-2">
+        <Card className="min-w-0">
+          <CardHeader><div className="min-w-0"><CardTitle>À surveiller</CardTitle><CardDescription>Comptes suspendus, proches de leur quota ou jamais confirmés.</CardDescription></div></CardHeader>
           {o.watch.length === 0 ? <CardBody className="text-sm text-muted-foreground">Rien à signaler.</CardBody> : (
             <ul className="divide-y">
               {o.watch.map((w) => (
                 <li key={w.businessId}>
-                  <Link href={`/admin/comptes/${w.businessId}`} className="flex items-start gap-3 px-5 py-3 hover:bg-muted/40">
+                  <Link href={`/admin/comptes/${w.businessId}`} className="flex items-start gap-3 px-4 py-3 hover:bg-muted/40 sm:px-5">
                     {w.tone === "danger" ? <ShieldAlert className="mt-0.5 size-4 shrink-0 text-destructive" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-accent-soft-foreground" />}
-                    <div className="min-w-0"><p className="text-sm font-medium">{w.name}</p><p className="text-sm text-muted-foreground">{w.reason}</p></div>
+                    <div className="min-w-0 flex-1"><p className="break-words text-sm font-medium">{w.name}</p><p className="mt-0.5 break-words text-sm text-muted-foreground">{w.reason}</p></div>
+                    <ChevronRight className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden />
                   </Link>
                 </li>
               ))}
             </ul>
           )}
         </Card>
-        <Card>
-          <CardHeader><div><CardTitle>Dernières actions</CardTitle><CardDescription>Journal d&apos;audit de l&apos;équipe.</CardDescription></div><Link href="/admin/journal" className="text-sm font-medium hover:underline">Tout voir</Link></CardHeader>
+        <Card className="min-w-0">
+          <CardHeader><div className="min-w-0"><CardTitle>Dernières actions</CardTitle><CardDescription>Journal d&apos;audit de l&apos;équipe.</CardDescription></div><Link href="/admin/journal" className="shrink-0 whitespace-nowrap text-sm font-medium hover:underline">Tout voir</Link></CardHeader>
           {o.recent.length === 0 ? <CardBody className="text-sm text-muted-foreground">Aucune action enregistrée.</CardBody> : (
             <ul className="divide-y">
               {o.recent.map((l) => (
-                <li key={l.id} className="flex items-start justify-between gap-3 px-5 py-3">
-                  <div className="min-w-0"><p className="text-sm"><Badge tone="neutral">{AUDIT_ACTION_LABELS[l.action]}</Badge> <span className="font-medium">{l.targetLabel}</span></p>{l.details && <p className="mt-1 truncate text-sm text-muted-foreground">{l.details}</p>}</div>
-                  <span className="shrink-0 text-xs text-muted-foreground">{fmtRelative(l.createdAt)}</span>
+                <li key={l.id} className="space-y-1 px-4 py-3 sm:px-5">
+                  <div className="flex items-center justify-between gap-3">
+                    <Badge tone="neutral">{AUDIT_ACTION_LABELS[l.action]}</Badge>
+                    <span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{fmtRelative(l.createdAt)}</span>
+                  </div>
+                  <p className="break-words text-sm font-medium">{l.targetLabel}</p>
+                  {l.details && <p className="line-clamp-2 break-words text-sm text-muted-foreground">{l.details}</p>}
                 </li>
               ))}
             </ul>
