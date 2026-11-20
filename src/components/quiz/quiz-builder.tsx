@@ -206,7 +206,7 @@ export function QuizBuilder({ initialConfig, initialMeta, brand, bookingUrl, pla
         /* Onglet Design : réglages à gauche, aperçu en direct à droite (il suit chaque modification). */
         <div className="grid min-w-0 grid-cols-1 gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
           <DesignStep {...props} />
-          <div className="h-[68dvh] min-h-[440px] min-w-0 lg:sticky lg:top-28 lg:h-[clamp(32rem,calc(100dvh-12rem),54rem)] lg:self-start">
+          <div className="h-[78dvh] min-h-[480px] min-w-0 lg:sticky lg:top-28 lg:h-[clamp(36rem,calc(100dvh-8rem),62rem)] lg:self-start">
             <PreviewFrame config={config} brand={brand} plan={plan} screens fill bare defaultScreen="intro" className="h-full" />
           </div>
         </div>
