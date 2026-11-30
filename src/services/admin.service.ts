@@ -238,9 +238,6 @@ export function deleteAccount(s: DbState, ctx: Ctx, businessId: string, confirmE
   s.leadSubmissions = s.leadSubmissions.filter((ls) => !subIds.has(ls.submissionId) && !leadIds.has(ls.leadId));
   s.leadTags = s.leadTags.filter((lt) => !leadIds.has(lt.leadId) && !tagIds.has(lt.tagId));
   s.leadNotes = s.leadNotes.filter((n) => !leadIds.has(n.leadId));
-  s.appointments = s.appointments.filter((a) => a.businessId !== b.id);
-  s.appointmentTypes = s.appointmentTypes.filter((t) => t.businessId !== b.id);
-  s.bookingSettings = s.bookingSettings.filter((x) => x.businessId !== b.id);
   s.leads = s.leads.filter((l) => l.businessId !== b.id);
   s.tags = s.tags.filter((t) => t.businessId !== b.id);
   s.quizSubmissions = s.quizSubmissions.filter((x) => x.businessId !== b.id);

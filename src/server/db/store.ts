@@ -1,7 +1,7 @@
 import "server-only";
 import { resolve } from "node:path";
 import { isDemoMode } from "@/lib/demo";
-import type { AiGeneration, Appointment, AppointmentType, AuditLog, BookingSettings, Business, Lead, LeadNote, LeadSubmission, LeadTag, PlatformSettings, Publication, Quiz, QuizSubmission, QuizVersion, QuizVisit, Tag, User } from "@/types/domain";
+import type { AiGeneration, AuditLog, Business, Lead, LeadNote, LeadSubmission, LeadTag, PlatformSettings, Publication, Quiz, QuizSubmission, QuizVersion, QuizVisit, Tag, User } from "@/types/domain";
 
 /**
  * Accès aux données. Les services de règles métier (src/services) travaillent sur un `DbState` en mémoire ; ce module
@@ -62,9 +62,6 @@ export interface DbState {
   tags: Tag[];
   leadTags: LeadTag[];
   leadNotes: LeadNote[];
-  appointmentTypes: AppointmentType[];
-  bookingSettings: BookingSettings[];
-  appointments: Appointment[];
   publications: Publication[];
   aiGenerations: AiGeneration[];
   auditLogs: AuditLog[];
@@ -78,12 +75,10 @@ export interface DbState {
  *  - `{ user }` : l'espace de ce propriétaire et tout son contenu ;
  *  - `{ account: id }` : seulement l'utilisateur, ses identifiants, sessions, jetons et la fiche de son espace (léger) ;
  *  - `{ slug, session?, email? }` : un quiz public, la session et le prospect concernés ;
- *  - `{ booking: slug-d-espace, email? }` : page publique de réservation (types, disponibilités, rendez-vous à venir, prospect concerné) ;
- *  - `{ appointmentToken }` : lien d'annulation d'un rendez-vous ;
  *  - `{ email }` : connexion et inscription ; `{ identifier }` : jeton de réinitialisation de mot de passe ;
  *  - `"admin"` : toute la plateforme (administration) ; `"settings"` : seulement les réglages.
  */
-export type Scope = "admin" | "settings" | { user: string } | { account: string } | { email: string } | { identifier: string } | { slug: string; session?: string; email?: string } | { booking: string; email?: string } | { appointmentToken: string };
+export type Scope = "admin" | "settings" | { user: string } | { account: string } | { email: string } | { identifier: string } | { slug: string; session?: string; email?: string };
 
 export interface Driver {
   read<T>(scope: Scope, fn: (s: Readonly<DbState>) => T): Promise<T>;
@@ -111,9 +106,6 @@ export function emptyState(): DbState {
     tags: [],
     leadTags: [],
     leadNotes: [],
-    appointmentTypes: [],
-    bookingSettings: [],
-    appointments: [],
     publications: [],
     aiGenerations: [],
     auditLogs: [],

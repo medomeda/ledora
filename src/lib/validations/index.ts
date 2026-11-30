@@ -177,8 +177,6 @@ export const publicEventSchema = z.discriminatedUnion("type", [
 
 export const leadStatusSchema = z.enum(["new", "to_contact", "contacted", "qualified", "converted", "not_interested"]);
 export const updateLeadStatusSchema = z.object({ leadId: id, status: leadStatusSchema });
-export const followUpSchema = z.object({ leadId: id, date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Date invalide.").nullable() });
-export const completeFollowUpSchema = z.object({ leadId: id });
 export const leadNoteSchema = z.object({ leadId: id, content: required(2000, "La note ne peut pas être vide.") });
 export const leadTagSchema = z.object({ leadId: id, name: required(40, "Le tag est vide.") });
 export const removeLeadTagSchema = z.object({ leadId: id, tagId: id });
