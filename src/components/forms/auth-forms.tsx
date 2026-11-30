@@ -106,11 +106,13 @@ export function ForgotPasswordForm() {
   const { register, handleSubmit, setError, formState: { errors } } = useForm<V>({ resolver: zodResolver(forgotPasswordSchema), defaultValues: { email: "" } });
   const { formError, handle, clear } = useServerErrors<V>(setError);
   const [pending, start] = useTransition();
-  const [sent, setSent] = useState<{ link: string | null } | null>(null);
+  const [sent, setSent] = useState<{ link: string | null; emailsOff: boolean } | null>(null);
   if (sent) {
     return (
       <div className="space-y-4">
-        <Alert tone="success" title="Demande enregistrée">Si un compte existe avec cette adresse, un lien de réinitialisation valable 1 heure vient d'être envoyé.</Alert>
+        {sent.emailsOff
+          ? <Alert tone="warning" title="Envoi d'e-mails non activé">La réinitialisation par e-mail n'est pas encore disponible sur cette plateforme. Contactez le support pour réinitialiser votre mot de passe.</Alert>
+          : <Alert tone="success" title="Demande enregistrée">Si un compte existe avec cette adresse, un lien de réinitialisation valable 1 heure vient d'être envoyé.</Alert>}
         {sent.link && (
           <div className="rounded-lg border border-dashed p-4 text-sm">
             <p className="mb-1 flex items-center gap-2 font-medium"><MailCheck className="size-4" /> Mode démonstration</p>

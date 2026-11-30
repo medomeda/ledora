@@ -139,3 +139,24 @@ Administrateur, Support, Lecture seule). Un bandeau « Version de démonstration
 
 Emails réels (fournisseur à choisir : confirmation d'adresse, mot de passe oublié, invitations), textes légaux (CGU, confidentialité)
 à faire valider, prix des offres, paiement en ligne, IA réelle (aujourd'hui simulée). Voir `docs/SUIVI.md`.
+
+## 11. Sécurité de l'administration (`/admin`)
+
+**En place** : accès réservé à l'équipe (contrôle côté serveur sur chaque page ET chaque action, rôles Administrateur / Support / Lecture
+seule) ; une personne non autorisée voit une page 404 ; cookie de session signé, `HttpOnly`, `Secure` en production, 14 jours ;
+mots de passe hachés (scrypt) ; limitation des tentatives de connexion ; journal d'audit de chaque action ; suppression d'un compte
+confirmée par saisie de son adresse ; en-têtes `X-Frame-Options`, `nosniff`, `Referrer-Policy`.
+
+**Correctifs du 30/11/2026** : (1) le lien de réinitialisation n'est plus jamais affiché à l'écran hors mode test, ni pour un compte d'équipe
+(sinon, sans fournisseur d'e-mails, il suffisait de connaître l'adresse d'un administrateur pour prendre son compte) ; (2) l'inscription
+publique de Better Auth (`/api/auth/sign-up/email`) est fermée : l'inscription passe uniquement par l'application.
+
+**Recommandé avant d'ouvrir au public** (à mettre en place selon vos besoins) :
+- limiter `/admin` au niveau du proxy (Traefik/Coolify) : liste d'adresses IP autorisées, authentification HTTP de base, ou accès via VPN
+  / Cloudflare Access — la protection la plus efficace contre les robots qui sondent `/admin` ;
+- authentification à deux facteurs pour les comptes d'équipe (non implémentée) ;
+- limiter les tentatives de connexion par adresse IP en plus de l'adresse e-mail (aujourd'hui : par e-mail uniquement, en mémoire), afin qu'on ne
+  puisse ni enchaîner les essais sur de nombreux comptes ni verrouiller l'administrateur en échouant exprès à se connecter ;
+- exiger 12 caractères minimum pour les comptes d'équipe, raccourcir leur session, ajouter un en-tête `Strict-Transport-Security` et une
+  politique `Content-Security-Policy` ;
+- ne jamais laisser le mode test (mots de passe publics, réinitialisation à distance) sur l'instance qui reçoit des données réelles.

@@ -43,6 +43,9 @@ export function createAuth(db: unknown, opts: { nextCookies?: boolean } = {}) {
       database: drizzleAdapter(db as never, { provider: "pg", schema: { user: schema.users, session: schema.sessions, account: schema.accounts, verification: schema.verifications } }),
       emailAndPassword: {
         enabled: true,
+        // L'inscription passe UNIQUEMENT par notre service (compte + espace créés ensemble, inscriptions pouvant être fermées) :
+        // le point d'entrée public /api/auth/sign-up/email de Better Auth est fermé.
+        disableSignUp: true,
         minPasswordLength: 8,
         maxPasswordLength: 128,
         autoSignIn: true,

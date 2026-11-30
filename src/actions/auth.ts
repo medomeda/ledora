@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { authed, failureLimiter, fieldErrorsOf, safeNext, toFailure, type ActionResult } from "@/actions/_shared";
 import "@/server/bootstrap";
+import { isDemoMode } from "@/lib/demo";
 import { isStaff } from "@/lib/permissions/staff";
 import { getAuth } from "@/lib/auth/auth";
 import { closeSession, getSession, openSession } from "@/lib/auth/session";
@@ -53,22 +54,31 @@ export async function logoutAction(): Promise<void> {
 }
 
 /**
- * Demande de réinitialisation : Better Auth crée le jeton et « envoie » l'email (server/mailer.ts). Tant qu'aucun fournisseur
- * d'envoi n'est configuré, le lien est renvoyé pour être affiché à l'écran. Réponse identique que le compte existe ou non.
+ * Demande de réinitialisation : Better Auth crée le jeton et « envoie » l'email (server/mailer.ts). Réponse identique que le compte
+ * existe ou non. SÉCURITÉ : tant qu'aucun fournisseur d'envoi n'est configuré, le lien ne doit JAMAIS être renvoyé à l'écran
+ * (n'importe qui connaissant une adresse pourrait alors prendre le compte, administrateur compris). Il n'est affiché que dans
+ * le mode test (instance de démonstration) et jamais pour un compte d'équipe. Hors mode test sans fournisseur d'e-mails, aucun
+ * jeton n'est créé : la réinitialisation passe par un administrateur (Administration → Comptes).
  */
-export async function forgotPasswordAction(raw: unknown): Promise<ActionResult<{ link: string | null }>> {
+export async function forgotPasswordAction(raw: unknown): Promise<ActionResult<{ link: string | null; emailsOff: boolean }>> {
   const parsed = forgotPasswordSchema.safeParse(raw);
   if (!parsed.success) return { ok: false, error: "Adresse email invalide.", fieldErrors: fieldErrorsOf(parsed.error) };
   const limiter = failureLimiter(`reset:${parsed.data.email}`, 5, 15 * 60_000);
   if (limiter.blocked()) return { ok: false, error: "Trop de demandes. Réessayez plus tard." };
   limiter.fail();
+  const simulated = mailIsSimulated();
+  if (simulated && !isDemoMode()) return { ok: true, data: { link: null, emailsOff: true } };
   try {
     await (await getAuth()).api.requestPasswordReset({ body: { email: parsed.data.email, redirectTo: "/reset-password" }, headers: await headers() });
   } catch {
     // Réponse volontairement identique : on ne révèle rien sur l'existence du compte.
   }
-  const link = mailIsSimulated() ? (lastMailTo(parsed.data.email)?.link ?? null) : null;
-  return { ok: true, data: { link } };
+  let link: string | null = null;
+  if (simulated) {
+    const role = await read({ email: normalizeEmail(parsed.data.email) }, (s) => s.users.find((u) => u.email === normalizeEmail(parsed.data.email))?.role);
+    if (role === "user") link = lastMailTo(parsed.data.email)?.link ?? null; // jamais pour un compte d'équipe
+  }
+  return { ok: true, data: { link, emailsOff: false } };
 }
 
 export async function resetPasswordAction(raw: unknown): Promise<ActionResult> {
