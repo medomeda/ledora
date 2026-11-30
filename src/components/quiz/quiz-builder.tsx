@@ -179,7 +179,7 @@ export function QuizBuilder({ initialConfig, initialMeta, brand, bookingUrl, pla
         {/* Actions : toujours en haut à droite, sur une seule ligne, quelle que soit la longueur du titre. */}
         <div className="flex shrink-0 items-center gap-2 md:pt-7">
           {meta.participants > 0 && <Button asChild variant="ghost" className="whitespace-nowrap"><Link href={`/lead-magnets/${meta.id}/stats`}><BarChart3 /> Statistiques</Link></Button>}
-          {features.ai && <Button variant="outline" className="whitespace-nowrap" onClick={() => setAiOpen(true)} aria-label="Ajuster avec l'IA"><Sparkles /> <span className="hidden xl:inline">Ajuster avec l&apos;IA</span><span className="xl:hidden">IA</span></Button>}
+          {features.ai && <Button variant="ghost" className="whitespace-nowrap px-2.5 text-muted-foreground hover:text-foreground xl:px-4" onClick={() => setAiOpen(true)} aria-label="Ajuster avec l'IA" title="Ajuster avec l'IA"><Sparkles /><span className="hidden xl:inline">Ajuster avec l&apos;IA</span></Button>}
           <Button variant="outline" className="whitespace-nowrap" onClick={() => setPreviewOpen(true)}><Eye /> Aperçu</Button>
           <Button className="whitespace-nowrap" onClick={() => setStep("publish")}><Rocket /> {published ? "Publication" : "Publier"}</Button>
         </div>

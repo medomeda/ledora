@@ -39,8 +39,8 @@ export function ResultsStep({ config, update, goTo }: StepProps) {
                   <div className="space-y-5 border-t bg-muted/20 p-4 sm:p-5">
                     <Field label="Titre du résultat" htmlFor={`p-t-${p.id}`} optional hint="Par défaut : le nom du profil."><Input id={`p-t-${p.id}`} value={p.resultTitle} maxLength={160} onChange={(e) => update((c) => void (c.profiles[pi]!.resultTitle = e.target.value))} /></Field>
                     <Field label="Diagnostic" htmlFor={`p-c-${p.id}`} hint="Le message personnalisé que verra le participant.">
-                      <Textarea id={`p-c-${p.id}`} rows={5} value={p.resultContent} maxLength={3000} onChange={(e) => update((c) => void (c.profiles[pi]!.resultContent = e.target.value))} />
-                      <ImproveButton kind="result" value={p.resultContent} onApply={(v) => update((c) => void (c.profiles[pi]!.resultContent = v.slice(0, 3000)))} />
+                      <Textarea id={`p-c-${p.id}`} className="pr-10" rows={5} value={p.resultContent} maxLength={3000} onChange={(e) => update((c) => void (c.profiles[pi]!.resultContent = e.target.value))} />
+                      <ImproveButton multiline kind="result" value={p.resultContent} onApply={(v) => update((c) => void (c.profiles[pi]!.resultContent = v.slice(0, 3000)))} />
                     </Field>
                     <div className="grid gap-5 sm:grid-cols-2">
                       <Field label="Points forts"><ListEditor label="Point fort" items={p.strengths} addLabel="Ajouter un point fort" onChange={(items) => update((c) => void (c.profiles[pi]!.strengths = items))} /></Field>
@@ -49,7 +49,7 @@ export function ResultsStep({ config, update, goTo }: StepProps) {
                     <Field label="Recommandations"><ListEditor label="Recommandation" items={p.recommendations} addLabel="Ajouter une recommandation" onChange={(items) => update((c) => void (c.profiles[pi]!.recommendations = items))} /></Field>
                     <div className="grid gap-4 sm:grid-cols-2">
                       <Field label="Bouton d'action" htmlFor={`p-cl-${p.id}`} optional>
-                        <Input id={`p-cl-${p.id}`} value={p.ctaLabel} maxLength={80} placeholder="Réserver un appel découverte" onChange={(e) => update((c) => void (c.profiles[pi]!.ctaLabel = e.target.value))} />
+                        <Input id={`p-cl-${p.id}`} className="pr-10" value={p.ctaLabel} maxLength={80} placeholder="Réserver un appel découverte" onChange={(e) => update((c) => void (c.profiles[pi]!.ctaLabel = e.target.value))} />
                         <ImproveButton kind="cta" value={p.ctaLabel} label="Proposer d'autres formulations" onApply={(v) => update((c) => void (c.profiles[pi]!.ctaLabel = v.slice(0, 80)))} />
                       </Field>
                       <Field label="Lien du bouton" htmlFor={`p-cu-${p.id}`} optional hint="Page de réservation, de vente, WhatsApp…"><Input id={`p-cu-${p.id}`} value={p.ctaUrl} placeholder="https://" onChange={(e) => update((c) => void (c.profiles[pi]!.ctaUrl = e.target.value))} /></Field>

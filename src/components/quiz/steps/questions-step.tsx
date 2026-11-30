@@ -67,7 +67,7 @@ export function QuestionsStep({ config, update, goTo }: StepProps) {
               <div className="space-y-5 border-t bg-muted/20 p-4 sm:p-5">
                 <div className="space-y-1.5">
                   <label htmlFor={`q-${q.id}`} className="text-sm font-medium">Intitulé de la question</label>
-                  <Input id={`q-${q.id}`} value={q.title} maxLength={300} onChange={(e) => update((c) => void (c.questions[qi]!.title = e.target.value))} placeholder="Comment gérez-vous votre argent à la fin du mois ?" />
+                  <Input id={`q-${q.id}`} className="pr-10" value={q.title} maxLength={300} onChange={(e) => update((c) => void (c.questions[qi]!.title = e.target.value))} placeholder="Comment gérez-vous votre argent à la fin du mois ?" />
                   <ImproveButton kind="question" value={q.title} onApply={(v) => update((c) => void (c.questions[qi]!.title = v.slice(0, 300)))} />
                 </div>
                 {SHOW_ADVANCED_QUESTION_FIELDS && (

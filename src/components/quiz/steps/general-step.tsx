@@ -16,15 +16,15 @@ export function GeneralStep({ config, update }: StepProps) {
   return (
     <div className="space-y-6">
       <Field label="Titre du quiz" htmlFor="g-title" hint="Une question que votre cible se pose, ou une promesse de diagnostic.">
-        <Input id="g-title" value={config.title} maxLength={120} onChange={(e) => update((c) => void (c.title = e.target.value))} />
+        <Input id="g-title" className="pr-10" value={config.title} maxLength={120} onChange={(e) => update((c) => void (c.title = e.target.value))} />
         <ImproveButton kind="title" value={config.title} onApply={(v) => update((c) => void (c.title = v.slice(0, 120)))} />
       </Field>
       <Field label="Description courte" htmlFor="g-desc" optional hint="Affichée sous le titre sur la page d'accueil du quiz.">
         <Textarea id="g-desc" rows={2} value={config.description} maxLength={500} onChange={(e) => update((c) => void (c.description = e.target.value))} />
       </Field>
       <Field label="Introduction" htmlFor="g-intro" hint="Expliquez ce que le participant va découvrir et pourquoi c'est utile pour lui.">
-        <Textarea id="g-intro" rows={4} value={config.introduction} maxLength={1500} onChange={(e) => update((c) => void (c.introduction = e.target.value))} />
-        <ImproveButton kind="introduction" value={config.introduction} onApply={(v) => update((c) => void (c.introduction = v.slice(0, 1500)))} />
+        <Textarea id="g-intro" className="pr-10" rows={4} value={config.introduction} maxLength={1500} onChange={(e) => update((c) => void (c.introduction = e.target.value))} />
+        <ImproveButton multiline kind="introduction" value={config.introduction} onApply={(v) => update((c) => void (c.introduction = v.slice(0, 1500)))} />
       </Field>
       <div className="grid gap-5 sm:grid-cols-2">
         <Field label="Catégorie" htmlFor="g-cat" optional>
