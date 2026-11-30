@@ -91,5 +91,5 @@ checklist) · liste des quiz (filtres, dupliquer, archiver, dépublier, supprime
 (informations, questions à choix unique ou multiple, scoring par profil ou par plage, profils et résultats, capture
 des coordonnées, publication) avec enregistrement automatique et aperçu ordinateur / mobile · publication versionnée
 et liens de partage par canal (UTM) · expérience participant (une question à la fois, progression sauvegardée,
-consentement distinct) · CRM (filtres, pagination, fiche, historique des participations, tags, notes, statuts,
+consentement distinct) · CRM (filtres, vues rapides, relances, température, chronologie, contact en un clic, pagination, fiche, historique des participations, tags, notes, statuts,
 export CSV, effacement) · statistiques par quiz · paramètres et quotas.

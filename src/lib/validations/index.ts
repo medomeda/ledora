@@ -231,3 +231,38 @@ export const adminModerateSchema = z.object({ quizId: z.string().min(1), action:
 export const adminSettingsSchema = z.object({ registrationsOpen: z.boolean(), announcement: z.string().trim().max(240, "240 caractères maximum.") });
 export const adminPlanSchema = z.object({ plan: planId, maxActiveQuizzes: quotaField, maxMonthlySubmissions: quotaField, maxMonthlyAiGenerations: quotaField, priceLabel: z.string().trim().min(1, "Le prix affiché est obligatoire.").max(40, "40 caractères maximum.") });
 export const adminResetPlanSchema = z.object({ plan: planId });
+
+// ---- Rendez-vous ----------------------------------------------------------------------------------------------
+
+const timeRange = z.object({ start: z.string().regex(/^\d{2}:\d{2}$/), end: z.string().regex(/^\d{2}:\d{2}$/) });
+const weekly = z.object({ mon: z.array(timeRange), tue: z.array(timeRange), wed: z.array(timeRange), thu: z.array(timeRange), fri: z.array(timeRange), sat: z.array(timeRange), sun: z.array(timeRange) });
+export const bookingSettingsSchema = z.object({
+  timezone: z.string().min(1).max(64),
+  weekly,
+  blockedDates: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(400),
+  minNoticeHours: z.number().int().min(0).max(720),
+  horizonDays: z.number().int().min(1).max(180),
+});
+export const appointmentTypeSchema = z.object({
+  name: required(80, "Le nom est obligatoire."),
+  description: text(500),
+  durationMin: z.number().int().min(5).max(480),
+  location: z.enum(["video", "phone", "in_person", "whatsapp"]),
+  locationDetail: text(300),
+  active: z.boolean(),
+});
+export const updateAppointmentTypeSchema = appointmentTypeSchema.extend({ typeId: id });
+export const deleteAppointmentTypeSchema = z.object({ typeId: id });
+export const appointmentIdSchema = z.object({ appointmentId: id });
+export const appointmentOutcomeSchema = z.object({ appointmentId: id, status: z.enum(["completed", "no_show"]) });
+
+/** Réservation publique (aucune session) : toute entrée est bornée. */
+export const publicBookingSchema = z.object({
+  startsAt: z.string().min(10).max(40),
+  name: required(100, "Votre nom est obligatoire."),
+  email,
+  phone: text(30).optional(),
+  note: text(500).optional(),
+  timezone: z.string().min(1).max(64),
+});
+export const publicCancelSchema = z.object({ token: z.string().min(10).max(100) });

@@ -4,6 +4,8 @@ import { register, uniqueBusinessSlug } from "@/services/auth.service";
 import { MockAiProvider } from "@/services/ai/mock-provider";
 import { ctxFor } from "@/server/context";
 import { registerSeeder, type DbState } from "@/server/db/store";
+import { defaultSettings } from "@/lib/booking/slots";
+import { createType } from "@/services/booking.service";
 import { addLeadTag, addNote, updateLeadStatus } from "@/services/lead.service";
 import { completeQuiz, startQuiz, trackVisit } from "@/services/public.service";
 import { createQuiz, publishQuiz, saveQuizConfig, archiveQuiz } from "@/services/quiz.service";
@@ -208,6 +210,28 @@ function seed(s: DbState) {
     }
     if (i % 5 === 0) addLeadTag(s, ctxAt(new Date(l.createdAt)), l.id, pick(manual));
     if (i % 7 === 0) addNote(s, ctxAt(new Date(new Date(l.createdAt).getTime() + 3600000 * 5)), l.id, pick(["Appel de découverte prévu jeudi.", "A demandé un devis pour le programme « Budget serein ».", "Très motivée, à relancer par WhatsApp.", "Souhaite d'abord comparer avec une autre offre.", "Premier échange cordial, à recontacter la semaine prochaine."]));
+  });
+
+  // ---- Rendez-vous : types, disponibilités et quelques réservations -------------------------------------------------
+  s.bookingSettings.push({ ...defaultSettings(business.id, now), timezone: "Europe/Paris" });
+  const diag = createType(s, ctxAt(ago(30)), { name: "Diagnostic offert", description: "30 minutes pour faire le point sur votre situation financière et définir vos priorités.", durationMin: 30, location: "video", locationDetail: "https://meet.google.com/demo-leadora", active: true });
+  createType(s, ctxAt(ago(30)), { name: "Bilan financier approfondi", description: "90 minutes pour analyser votre budget en détail et bâtir un plan d'action.", durationMin: 90, location: "phone", locationDetail: "", active: true });
+  const rdvLeads = leadsSorted.filter((l) => l.status !== "converted" && l.status !== "not_interested").slice(-6);
+  const slot = (offsetDays: number, hour: number) => new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + offsetDays, hour));
+  // [jours à partir d'aujourd'hui, heure UTC, statut]
+  ([[-4, 10, "completed"], [-2, 14, "no_show"], [-1, 9, "confirmed"], [1, 10, "confirmed"], [2, 15, "confirmed"], [3, 9, "cancelled"]] as const).forEach(([d, h, status], i) => {
+    const lead = rdvLeads[i];
+    if (!lead) return;
+    const start = slot(d, h);
+    const created = new Date(Math.min(start.getTime() - 2 * 86_400_000, now.getTime()));
+    s.appointments.push({
+      id: newId(), businessId: business.id, typeId: diag.id, leadId: lead.id,
+      startsAt: start.toISOString(), endsAt: new Date(start.getTime() + 30 * 60_000).toISOString(), status,
+      guestName: `${lead.firstName} ${lead.lastName}`.trim(), guestEmail: lead.email, guestPhone: lead.phone, guestNote: i % 2 === 0 ? "J'aimerais comprendre où part mon argent chaque mois." : "",
+      guestTimezone: "Europe/Paris", cancelToken: `demo-rdv-${i}-${business.id.slice(0, 8)}`,
+      cancelledAt: status === "cancelled" ? created.toISOString() : null, cancelledBy: status === "cancelled" ? "guest" : null,
+      createdAt: created.toISOString(), updatedAt: created.toISOString(),
+    });
   });
 
   // ---- Publications --------------------------------------------------------------------------------------------

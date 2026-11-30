@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth/session";
 import { SOURCE_LABELS } from "@/lib/constants/labels";
 import { buildMessage, type MessageKind } from "@/lib/crm/messages";
 import { formatLong } from "@/lib/booking/time";
+import { siteUrl } from "@/lib/site";
 import { fmtDate, fmtDateTime, fmtRelative } from "@/lib/utils/dates";
 import { initials } from "@/lib/utils/text";
 import { ctxFor } from "@/server/context";
@@ -27,7 +28,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
   const detail = await guard(() => read({ user: user.id }, (s) => getLead(s, ctxFor(user.id), id)));
   const { lead, tags, notes, participations, temperature, followUpDue, timeline, appointments, timezone } = detail;
   const name = `${lead.firstName} ${lead.lastName}`.trim();
-  const ctxMsg = { firstName: lead.firstName, quizTitle: detail.lastQuizTitle, profileName: detail.lastProfileName, businessName: detail.businessName, bookingUrl: null };
+  const ctxMsg = { firstName: lead.firstName, quizTitle: detail.lastQuizTitle, profileName: detail.lastProfileName, businessName: detail.businessName, bookingUrl: detail.bookingPath ? `${siteUrl()}${detail.bookingPath}` : null };
   const messages = Object.fromEntries((["first", "followup", "appointment"] as MessageKind[]).map((k) => [k, buildMessage(k, ctxMsg)])) as Record<MessageKind, { subject: string; body: string }>;
   const closed = lead.status === "converted" || lead.status === "not_interested";
 

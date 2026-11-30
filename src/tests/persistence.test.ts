@@ -12,7 +12,8 @@ import { lastMailTo } from "@/server/mailer";
 import { setMemberAccess, inviteCollaborator } from "@/services/team.service";
 import * as admin from "@/services/admin.service";
 import { isResetTokenValid, register } from "@/services/auth.service";
-import { listLeads } from "@/services/lead.service";
+import { bookAppointment, cancelByGuest, guestAppointment, listAppointments, publicAvailability } from "@/services/booking.service";
+import { getLead, listLeads, setFollowUp } from "@/services/lead.service";
 import { completeQuiz, startQuiz, trackVisit } from "@/services/public.service";
 import { createQuiz, getQuiz, listQuizzes, publishQuiz } from "@/services/quiz.service";
 import { updateBusiness } from "@/services/business.service";
@@ -184,5 +185,48 @@ describe("persistance PostgreSQL : administration", () => {
     const quizId = await driver.tx({ user: ids.demoUser }, (s) => { const q = createQuiz(s, ctx, { title: "Un autre diagnostic", config: sampleConfig(4) }); publishQuiz(s, ctx, q.id); return q.id; });
     const versions = await driver.read({ user: ids.demoUser }, (s) => s.quizVersions.filter((v) => v.quizId === quizId).length);
     expect(versions).toBe(1);
+  });
+});
+
+describe("persistance PostgreSQL : rendez-vous et relances", () => {
+  it("réserve, retrouve le rendez-vous par son jeton, puis l'annule (portées publiques)", async () => {
+    const slug = demo.businesses.find((b) => b.id === ids.demoBiz)!.slug;
+    const typeSlug = demo.appointmentTypes.find((t) => t.businessId === ids.demoBiz && t.active)!.slug;
+    const now = new Date();
+    const slots = await driver.read({ booking: slug }, (s) => publicAvailability(s, typeSlug, now)!.slots);
+    expect(slots.length).toBeGreaterThan(5);
+    const input = { startsAt: slots[3]!, name: "Testeur Réel", email: "reel@example.com", phone: "+33 6 00 00 00 00", note: "Bonjour", timezone: "Europe/Paris" };
+    const booked = await driver.tx({ booking: slug, email: "reel@example.com" }, (s) => bookAppointment(s, typeSlug, input, now));
+    const token = booked.appointment.cancelToken;
+
+    // Le créneau n'est plus proposé, et une seconde réservation du même créneau échoue.
+    expect((await driver.read({ booking: slug }, (s) => publicAvailability(s, typeSlug, now)!.slots)).includes(slots[3]!)).toBe(false);
+    expect(await code(() => driver.tx({ booking: slug, email: "autre@example.com" }, (s) => bookAppointment(s, typeSlug, { ...input, email: "autre@example.com" }, now)))).toBe("CONFLICT");
+
+    // Vue du visiteur par jeton ; un mauvais jeton ne révèle rien.
+    expect(await driver.read({ appointmentToken: token }, (s) => guestAppointment(s, token, now))).toMatchObject({ status: "confirmed", guestName: "Testeur Réel", canCancel: true });
+    expect(await driver.read({ appointmentToken: "jeton-inexistant-123" }, (s) => guestAppointment(s, "jeton-inexistant-123", now))).toBeNull();
+
+    // Côté entrepreneur : le prospect est dans le CRM et le rendez-vous dans sa fiche.
+    const ctx = ctxFor(ids.demoUser, now);
+    const lead = await driver.read({ user: ids.demoUser }, (s) => listLeads(s, ctx, { q: "reel@example.com" }).rows[0]!);
+    expect(lead.status).toBe("to_contact");
+    expect((await driver.read({ user: ids.demoUser }, (s) => getLead(s, ctx, lead.id))).appointments).toHaveLength(1);
+    expect((await driver.read({ user: ids.demoUser }, (s) => listAppointments(s, ctx))).upcoming.some((a) => a.guestEmail === "reel@example.com")).toBe(true);
+
+    await driver.tx({ appointmentToken: token }, (s) => cancelByGuest(s, token, now));
+    expect(await driver.read({ appointmentToken: token }, (s) => guestAppointment(s, token, now))).toMatchObject({ status: "cancelled", canCancel: false });
+    expect((await driver.read({ booking: slug }, (s) => publicAvailability(s, typeSlug, now)!.slots)).includes(slots[3]!)).toBe(true); // créneau libéré
+  });
+
+  it("ne montre rien d'un autre espace et programme une relance persistée", async () => {
+    const slug = demo.businesses.find((b) => b.id === ids.demoBiz)!.slug;
+    const other = await driver.read({ booking: slug }, (s) => s.businesses.map((b) => b.id));
+    expect(other).toEqual([ids.demoBiz]);
+    const ctx = ctxFor(ids.demoUser);
+    const lead = await driver.read({ user: ids.demoUser }, (s) => listLeads(s, ctx, { pageSize: 1 }).rows[0]!);
+    await driver.tx({ user: ids.demoUser }, (s) => setFollowUp(s, ctx, lead.id, "2030-01-15"));
+    expect((await driver.read({ user: ids.demoUser }, (s) => s.leads.find((l) => l.id === lead.id)!.followUpAt))).toBe("2030-01-15T12:00:00.000Z");
+    expect(await code(() => driver.tx({ user: ids.otherUser }, (s) => setFollowUp(s, ctxFor(ids.otherUser), lead.id, "2030-01-16")))).toBe("NOT_FOUND");
   });
 });
