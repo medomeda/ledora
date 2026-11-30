@@ -17,3 +17,19 @@ export const DEMO_ACCOUNTS = [
   { email: "support@leadora.app", label: "Support", detail: "Aide les clients, modère les quiz ; pas d'offres ni de réglages", area: "Administration" },
   { email: "lecture@leadora.app", label: "Lecture seule", detail: "Consulte l'administration, ne modifie rien", area: "Administration" },
 ] as const;
+
+/**
+ * Administrateur PERSONNALISÉ du mode test : si LEADORA_BOOTSTRAP_ADMIN_EMAIL et _PASSWORD (12 caractères minimum) sont définis,
+ * le jeu de démonstration crée CE compte d'administrateur (au lieu de admin@leadora.app, dont le mot de passe est public) ; il
+ * est recréé à l'identique à chaque remise à zéro. Sans ces variables, le compte public admin@leadora.app est utilisé.
+ */
+export function customAdmin(): { email: string; password: string; name: string } | null {
+  const email = process.env.LEADORA_BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
+  const password = process.env.LEADORA_BOOTSTRAP_ADMIN_PASSWORD;
+  if (!email || !password || password.length < 12 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return null;
+  if (DEMO_ACCOUNTS.some((a) => a.email === email)) return null; // ne pas écraser un compte fictif
+  return { email, password, name: process.env.LEADORA_BOOTSTRAP_ADMIN_NAME?.trim() || "Administrateur Leadora" };
+}
+
+/** Comptes fictifs à montrer aux testeurs : sans le compte administrateur public quand un administrateur personnalisé existe. */
+export const demoAccounts = () => (customAdmin() ? DEMO_ACCOUNTS.filter((a) => a.email !== "admin@leadora.app") : DEMO_ACCOUNTS);

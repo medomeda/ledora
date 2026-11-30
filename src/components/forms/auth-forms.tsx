@@ -40,7 +40,7 @@ function PasswordInput({ id, invalid, autoComplete, ...rest }: { id: string; inv
   );
 }
 
-export function LoginForm({ next, reset, showDemo }: { next?: string; reset?: boolean; showDemo: boolean }) {
+export function LoginForm({ next, reset, showDemo, showDemoAdmin = true }: { next?: string; reset?: boolean; showDemo: boolean; /** Faux quand un administrateur personnalisé existe : le compte public admin@leadora.app n'est plus proposé. */ showDemoAdmin?: boolean }) {
   type V = z.input<typeof loginSchema>;
   const { register, handleSubmit, setError, setValue, formState: { errors } } = useForm<V>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "", next } });
   const { formError, handle, clear } = useServerErrors<V>(setError);
@@ -65,7 +65,7 @@ export function LoginForm({ next, reset, showDemo }: { next?: string; reset?: bo
           <div className="flex flex-wrap gap-2">
             <Button type="button" size="sm" variant="outline" onClick={() => { setValue("email", "demo@leadora.app"); setValue("password", "Leadora2026"); }}>Espace complet</Button>
             <Button type="button" size="sm" variant="outline" onClick={() => { setValue("email", "nouveau@leadora.app"); setValue("password", "Leadora2026"); }}>Espace vide</Button>
-            <Button type="button" size="sm" variant="outline" onClick={() => { setValue("email", "admin@leadora.app"); setValue("password", "Leadora2026"); }}>Administration</Button>
+            {showDemoAdmin && <Button type="button" size="sm" variant="outline" onClick={() => { setValue("email", "admin@leadora.app"); setValue("password", "Leadora2026"); }}>Administration</Button>}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Mot de passe : Leadora2026</p>
         </div>

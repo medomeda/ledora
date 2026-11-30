@@ -6,7 +6,7 @@ import { Brand } from "@/components/layout/brand";
 import { DemoBanner } from "@/components/layout/demo-banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, isDemoMode } from "@/lib/demo";
+import { demoAccounts, DEMO_PASSWORD, isDemoMode } from "@/lib/demo";
 
 export const metadata: Metadata = { title: "Guide de test", robots: { index: false, follow: false } };
 export const dynamic = "force-dynamic";
@@ -41,7 +41,7 @@ export default function GuidePage() {
           <h2 id="comptes" className="font-display text-2xl font-semibold">Comptes de test</h2>
           <p className="mt-1 text-sm text-muted-foreground">Mot de passe commun : <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-foreground">{DEMO_PASSWORD}</code></p>
           <ul className="mt-5 divide-y rounded-2xl border bg-card">
-            {DEMO_ACCOUNTS.map((a) => (
+            {demoAccounts().map((a) => (
               <li key={a.email} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <div><p className="font-medium">{a.label} <Badge tone={a.area === "Administration" ? "ink" : "info"} className="ml-2 align-middle">{a.area}</Badge></p><p className="text-sm text-muted-foreground">{a.detail}</p></div>
                 <code className="font-mono text-sm">{a.email}</code>

@@ -1,5 +1,6 @@
 import "server-only";
 import { hashPassword } from "@/lib/auth/password";
+import { customAdmin } from "@/lib/demo";
 import { register, uniqueBusinessSlug } from "@/services/auth.service";
 import { MockAiProvider } from "@/services/ai/mock-provider";
 import { ctxFor } from "@/server/context";
@@ -234,6 +235,13 @@ function seedPlatform(s: DbState, now: Date) {
   const admin = register(s, { firstName: "Équipe", lastName: "Leadora", email: "admin@leadora.app", password: DEMO_PASSWORD }, new Date(now.getTime() - 120 * day));
   admin.user.role = "admin";
   admin.user.emailVerified = true;
+  // Administrateur personnalisé du mode test (voir lib/demo.ts) : même compte, mais avec SES identifiants.
+  const custom = customAdmin();
+  if (custom) {
+    const [first = custom.name, ...rest] = custom.name.split(/\s+/);
+    Object.assign(admin.user, { email: custom.email, name: custom.name, firstName: first, lastName: rest.join(" ") });
+    s.accounts.find((a) => a.userId === admin.user.id)!.password = hashPassword(custom.password);
+  }
   s.businesses = s.businesses.filter((b) => b.ownerId !== admin.user.id);
   // Équipe : un support et un profil en lecture seule (mêmes identifiants), et une invitation en attente.
   for (const [first, last, email, role, loginDays, age] of [["Awa", "Support", "support@leadora.app", "support", 1, 80], ["Marc", "Lecture", "lecture@leadora.app", "readonly", 6, 40]] as const) {

@@ -122,8 +122,18 @@ Administrateur, Support, Lecture seule). Un bandeau « Version de démonstration
   Tout est effacé et rechargé, et tout le monde est déconnecté.
 - **Passer en production réelle** : mettre `LEADORA_DEMO_MODE=0` **et repartir d'une base vide** (supprimer le volume `pg-data` de la ressource, puis
   redéployer), sinon les comptes fictifs aux mots de passe publics resteraient dans la base. Renseigner ensuite `LEADORA_BOOTSTRAP_ADMIN_*` (section 4).
+- **Remise à zéro avec SON propre administrateur** (sans être connecté, par exemple après avoir perdu l'accès) :
+  1. Dans Coolify, variables d'environnement : `LEADORA_BOOTSTRAP_ADMIN_EMAIL` (votre adresse), `LEADORA_BOOTSTRAP_ADMIN_PASSWORD`
+     (**12 caractères minimum**), `LEADORA_BOOTSTRAP_ADMIN_NAME` (facultatif) et `LEADORA_ALLOW_DEMO_RESET=1`. Redéployez.
+  2. Lancez la remise à zéro depuis votre poste (le secret est la variable `CRON_SECRET`, visible dans Coolify) :
+     `curl -X POST -H "Authorization: Bearer <CRON_SECRET>" https://votre-domaine/api/demo/reset`
+  3. Connectez-vous avec votre adresse et ce mot de passe : vous arrivez sur `/admin`. Le compte public `admin@leadora.app` n'existe plus
+     (il n'est plus proposé sur la page de connexion ni sur `/guide`) ; les autres comptes fictifs (coach, support…) restent.
+  Ce compte est recréé à l'identique à chaque remise à zéro : le mot de passe de l'environnement s'applique alors de nouveau
+  (un mot de passe changé depuis « Mon profil » ne survit pas à une remise à zéro). Pour une instance SANS données fictives,
+  voir « Passer en production réelle » ci-dessus.
 - **Ne jamais** laisser le mode test actif sur l'instance qui reçoit des données réelles.
-- En mode test, le compte administrateur est `admin@leadora.app` : `LEADORA_BOOTSTRAP_ADMIN_*` n'est pas utilisé (un compte d'équipe existe déjà).
+- En mode test, le compte administrateur est `admin@leadora.app` (mot de passe public) **sauf** si `LEADORA_BOOTSTRAP_ADMIN_EMAIL` et `_PASSWORD` sont définis : le jeu de démonstration crée alors CE compte à la place.
 
 ## 10. Reste avant d'ouvrir au public
 
