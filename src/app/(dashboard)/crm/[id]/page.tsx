@@ -1,18 +1,21 @@
-import { ArrowLeft, Check, Mail, Phone, X } from "lucide-react";
+import { ArrowLeft, Calendar, Check, FileText, Mail, Phone, Sparkles, UserPlus, X, XCircle } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { LeadActions, NotesPanel, StatusSelect, TagsPanel } from "@/components/crm/lead-panels";
+import { FollowUpPanel, LeadActions, NotesPanel, QuickContact, StatusSelect, TagsPanel } from "@/components/crm/lead-panels";
+import { TemperatureBadge } from "@/components/crm/temperature-badge";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { guard } from "@/lib/auth/guard";
 import { requireUser } from "@/lib/auth/session";
 import { SOURCE_LABELS } from "@/lib/constants/labels";
+import { buildMessage, type MessageKind } from "@/lib/crm/messages";
+import { formatLong } from "@/lib/booking/time";
 import { fmtDate, fmtDateTime, fmtRelative } from "@/lib/utils/dates";
 import { initials } from "@/lib/utils/text";
 import { ctxFor } from "@/server/context";
 import "@/server/bootstrap";
 import { read } from "@/server/db/store";
-import { getLead, type ParticipationView } from "@/services/lead.service";
+import { getLead, type ParticipationView, type TimelineEvent } from "@/services/lead.service";
 import type { TrafficSource } from "@/types/domain";
 
 export const metadata: Metadata = { title: "Fiche prospect" };
@@ -21,8 +24,12 @@ export const dynamic = "force-dynamic";
 export default async function LeadPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const user = await requireUser(`/crm/${id}`);
-  const { lead, tags, notes, participations } = await guard(() => read({ user: user.id }, (s) => getLead(s, ctxFor(user.id), id)));
+  const detail = await guard(() => read({ user: user.id }, (s) => getLead(s, ctxFor(user.id), id)));
+  const { lead, tags, notes, participations, temperature, followUpDue, timeline, appointments, timezone } = detail;
   const name = `${lead.firstName} ${lead.lastName}`.trim();
+  const ctxMsg = { firstName: lead.firstName, quizTitle: detail.lastQuizTitle, profileName: detail.lastProfileName, businessName: detail.businessName, bookingUrl: null };
+  const messages = Object.fromEntries((["first", "followup", "appointment"] as MessageKind[]).map((k) => [k, buildMessage(k, ctxMsg)])) as Record<MessageKind, { subject: string; body: string }>;
+  const closed = lead.status === "converted" || lead.status === "not_interested";
 
   return (
     <div>
@@ -31,7 +38,7 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         <div className="flex items-center gap-4">
           <span className="flex size-14 items-center justify-center rounded-full bg-accent text-lg font-semibold text-primary">{initials(lead.firstName, lead.lastName)}</span>
           <div>
-            <h1 className="font-display text-2xl font-semibold sm:text-3xl">{name}</h1>
+            <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 font-display text-2xl font-semibold sm:text-3xl">{name}<TemperatureBadge t={temperature} className="text-sm" /></h1>
             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
               <a href={`mailto:${lead.email}`} className="flex items-center gap-1.5 hover:text-foreground"><Mail className="size-4" />{lead.email}</a>
               {lead.phone && <a href={`tel:${lead.phone.replace(/\s/g, "")}`} className="flex items-center gap-1.5 hover:text-foreground"><Phone className="size-4" />{lead.phone}</a>}
@@ -43,6 +50,10 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
 
       <div className="grid gap-6 lg:grid-cols-[1fr_360px]">
         <div className="space-y-6">
+          <section aria-labelledby="chrono">
+            <h2 id="chrono" className="mb-3 font-display text-lg font-semibold">Chronologie</h2>
+            <Card><Timeline events={timeline} timezone={timezone} /></Card>
+          </section>
           <section aria-labelledby="hist">
             <h2 id="hist" className="mb-1 font-display text-lg font-semibold">Participations ({participations.length})</h2>
             {new Set(participations.map((p) => p.quizId)).size > 1 && <p className="mb-3 text-sm text-muted-foreground">Ce prospect a participé à {new Set(participations.map((p) => p.quizId)).size} quiz différents.</p>}
@@ -54,6 +65,9 @@ export default async function LeadPage({ params }: { params: Promise<{ id: strin
         </div>
 
         <aside className="space-y-6">
+          <Card className={followUpDue ? "border-accent" : undefined}><CardHeader><CardTitle>Relance</CardTitle></CardHeader><CardBody><FollowUpPanel leadId={lead.id} followUpAt={lead.followUpAt} due={followUpDue} closed={closed} /></CardBody></Card>
+          <Card><CardHeader><CardTitle>Contacter</CardTitle></CardHeader><CardBody><QuickContact email={lead.email} phone={lead.phone} messages={messages} /></CardBody></Card>
+          {appointments.length > 0 && <Card><CardHeader><CardTitle>Rendez-vous</CardTitle></CardHeader><ul className="divide-y">{appointments.map((a) => <li key={a.id} className="px-5 py-3 text-sm"><p className="flex items-center justify-between gap-2 font-medium"><span>{a.typeName}</span>{a.status === "cancelled" ? <Badge tone="danger">Annulé</Badge> : a.status === "completed" ? <Badge tone="success">Tenu</Badge> : a.status === "no_show" ? <Badge tone="neutral">Absent</Badge> : <Badge tone="info">Confirmé</Badge>}</p><p className="text-muted-foreground">{formatLong(a.startsAt, timezone)}</p>{a.guestNote && <p className="mt-1 text-muted-foreground">« {a.guestNote} »</p>}</li>)}</ul></Card>}
           <Card>
             <CardHeader><CardTitle>Suivi commercial</CardTitle></CardHeader>
             <CardBody className="space-y-2 text-sm">
@@ -97,5 +111,28 @@ function ParticipationCard({ p }: { p: ParticipationView }) {
         )}
       </CardBody>
     </Card>
+  );
+}
+
+const TIMELINE_ICON: Record<TimelineEvent["kind"], typeof Sparkles> = { created: UserPlus, quiz: Sparkles, note: FileText, appointment: Calendar, cancelled: XCircle };
+
+/** Tout ce qui est arrivé à ce prospect, du plus récent au plus ancien. */
+function Timeline({ events, timezone }: { events: TimelineEvent[]; timezone: string }) {
+  return (
+    <ol className="divide-y">
+      {events.map((e) => {
+        const Icon = TIMELINE_ICON[e.kind];
+        return (
+          <li key={e.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
+            <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground"><Icon className="size-4" aria-hidden /></span>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">{e.title}</p>
+              {(e.detail || e.when) && <p className="break-words text-sm text-muted-foreground">{[e.detail, e.when ? formatLong(e.when, timezone) : null].filter(Boolean).join(" · ")}</p>}
+            </div>
+            <time dateTime={e.at} className="shrink-0 whitespace-nowrap text-xs text-muted-foreground" title={fmtDateTime(e.at)}>{fmtRelative(e.at)}</time>
+          </li>
+        );
+      })}
+    </ol>
   );
 }

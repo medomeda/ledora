@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 
 /**
@@ -150,6 +151,7 @@ export const leads = pgTable("leads", {
   phone: text("phone").notNull().default(""),
   status: text("status").notNull(),
   lastInteractionAt: ts("last_interaction_at"),
+  followUpAt: ts("follow_up_at"),
   createdAt: ts("created_at").notNull(),
   updatedAt: ts("updated_at").notNull(),
 }, (t) => [uniqueIndex("leads_business_email_uq").on(t.businessId, t.email)]);
@@ -232,3 +234,54 @@ export const platformSettings = pgTable("platform_settings", {
   id: integer("id").primaryKey(),
   data: jsonb("data").$type<unknown>().notNull(),
 });
+
+export const appointmentTypes = pgTable("appointment_types", {
+  id: text("id").primaryKey(),
+  businessId: text("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  slug: text("slug").notNull(),
+  description: text("description").notNull().default(""),
+  durationMin: integer("duration_min").notNull(),
+  location: text("location").notNull(),
+  locationDetail: text("location_detail").notNull().default(""),
+  active: boolean("active").notNull().default(true),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+}, (t) => [uniqueIndex("appointment_types_business_slug_uq").on(t.businessId, t.slug)]);
+
+/** Disponibilités : une ligne par espace. */
+export const bookingSettings = pgTable("booking_settings", {
+  businessId: text("business_id").primaryKey().references(() => businesses.id, { onDelete: "cascade" }),
+  timezone: text("timezone").notNull(),
+  weekly: jsonb("weekly").$type<unknown>().notNull(),
+  blockedDates: jsonb("blocked_dates").$type<string[]>().notNull(),
+  minNoticeHours: integer("min_notice_hours").notNull(),
+  horizonDays: integer("horizon_days").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+});
+
+export const appointments = pgTable("appointments", {
+  id: text("id").primaryKey(),
+  businessId: text("business_id").notNull().references(() => businesses.id, { onDelete: "cascade" }),
+  typeId: text("type_id").notNull().references(() => appointmentTypes.id, { onDelete: "cascade" }),
+  leadId: text("lead_id").references(() => leads.id, { onDelete: "set null" }),
+  startsAt: ts("starts_at").notNull(),
+  endsAt: ts("ends_at").notNull(),
+  status: text("status").notNull(),
+  guestName: text("guest_name").notNull(),
+  guestEmail: text("guest_email").notNull(),
+  guestPhone: text("guest_phone").notNull().default(""),
+  guestNote: text("guest_note").notNull().default(""),
+  guestTimezone: text("guest_timezone").notNull(),
+  cancelToken: text("cancel_token").notNull(),
+  cancelledAt: ts("cancelled_at"),
+  cancelledBy: text("cancelled_by"),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+}, (t) => [
+  // Un même début ne peut être réservé qu'une fois (les rendez-vous annulés libèrent le créneau) : dernier rempart contre la double réservation.
+  uniqueIndex("appointments_slot_uq").on(t.businessId, t.startsAt).where(sql`${t.status} <> 'cancelled'`),
+  uniqueIndex("appointments_token_uq").on(t.cancelToken),
+  index("appointments_business_start_idx").on(t.businessId, t.startsAt),
+  index("appointments_lead_idx").on(t.leadId),
+]);

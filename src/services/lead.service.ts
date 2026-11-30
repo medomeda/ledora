@@ -1,11 +1,12 @@
 import { canManageLead, canManageTag } from "@/lib/permissions";
 import { TAG_COLORS } from "@/lib/constants/labels";
 import { normalizeEmail, stripHtml } from "@/lib/utils/text";
+import { leadTemperature, type TemperatureResult } from "@/lib/crm/temperature";
 import { isoNow, requireBusiness, type Ctx } from "@/server/context";
 import type { DbState } from "@/server/db/store";
 import { notFound, validation } from "@/server/errors";
 import { newId } from "@/server/ids";
-import type { Business, Lead, LeadNote, LeadStatus, QuizConfig, Tag } from "@/types/domain";
+import type { Appointment, AppointmentType, Business, Lead, LeadNote, LeadStatus, QuizConfig, Tag } from "@/types/domain";
 
 /** CRM de prospection (PRD §6.7) : un contact par email et par business, plusieurs participations. */
 
@@ -38,6 +39,7 @@ export function upsertLead(s: DbState, business: Business, input: ContactInput, 
     phone: stripHtml(input.phone ?? "").trim(),
     status: "new",
     lastInteractionAt: at,
+    followUpAt: null,
     createdAt: at,
     updatedAt: at,
   };
@@ -70,6 +72,8 @@ export interface LeadFilters {
   /** Prospects ayant participé à plusieurs quiz (ou plusieurs fois). */
   multiple?: boolean;
   tagId?: string;
+  /** Vue rapide : prospects nouveaux, à relancer (échéance atteinte) ou chauds. */
+  view?: "new" | "followup" | "hot";
   from?: string;
   to?: string;
   page?: number;
@@ -90,6 +94,10 @@ export interface LeadRow {
   maxScore: number | null;
   originQuizTitle: string | null;
   participations: number;
+  followUpAt: string | null;
+  /** Relance arrivée à échéance (aujourd'hui ou en retard) sur un prospect encore actif. */
+  followUpDue: boolean;
+  temperature: TemperatureResult;
   tags: Array<{ id: string; name: string; color: string }>;
 }
 
@@ -105,7 +113,26 @@ function quizTitle(s: Readonly<DbState>, quizId: string): string | null {
   return s.quizzes.find((q) => q.id === quizId)?.config.title ?? null;
 }
 
-function toRow(s: Readonly<DbState>, lead: Lead): LeadRow {
+/** Jour (AAAA-MM-JJ, UTC) d'une date ISO : les relances se comparent au jour, pas à l'heure. */
+const dayOf = (iso: string) => iso.slice(0, 10);
+const isClosed = (l: Lead) => l.status === "converted" || l.status === "not_interested";
+export const isFollowUpDue = (l: Lead, now: Date) => !!l.followUpAt && !isClosed(l) && dayOf(l.followUpAt) <= dayOf(now.toISOString());
+
+function temperatureOf(s: Readonly<DbState>, lead: Lead, now: Date): TemperatureResult {
+  const subs = s.quizSubmissions.filter((x) => x.leadId === lead.id);
+  const latestConsent = s.leadSubmissions.filter((ls) => ls.leadId === lead.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
+  return leadTemperature(
+    { status: lead.status, hasPhone: !!lead.phone, marketingConsent: latestConsent?.marketingConsent ?? false, completedParticipations: subs.filter((x) => x.status === "completed").length, appointments: appointmentCount(s, lead), createdAt: lead.createdAt },
+    now,
+  );
+}
+
+/** Rendez-vous non annulés pris par ce prospect (branché sur le module de rendez-vous). */
+function appointmentCount(s: Readonly<DbState>, lead: Lead): number {
+  return s.appointments.filter((a) => a.leadId === lead.id && a.status !== "cancelled").length;
+}
+
+function toRow(s: Readonly<DbState>, lead: Lead, now: Date): LeadRow {
   const subs = s.quizSubmissions.filter((x) => x.leadId === lead.id).sort((a, b) => a.startedAt.localeCompare(b.startedAt));
   const completed = subs.filter((x) => x.status === "completed");
   const latest = completed[completed.length - 1];
@@ -125,6 +152,9 @@ function toRow(s: Readonly<DbState>, lead: Lead): LeadRow {
     maxScore: latest ? latest.maxScore : null,
     originQuizTitle: first ? quizTitle(s, first.quizId) : null,
     participations: subs.length,
+    followUpAt: lead.followUpAt,
+    followUpDue: isFollowUpDue(lead, now),
+    temperature: temperatureOf(s, lead, now),
     tags: s.tags.filter((t) => tagIds.includes(t.id)).map((t) => ({ id: t.id, name: t.name, color: t.color })),
   };
 }
@@ -135,6 +165,9 @@ export function listLeads(s: Readonly<DbState>, ctx: Ctx, f: LeadFilters = {}): 
   let rows = s.leads.filter((l) => l.businessId === business.id);
   if (q) rows = rows.filter((l) => `${l.firstName} ${l.lastName} ${l.email}`.toLowerCase().includes(q));
   if (f.status) rows = rows.filter((l) => l.status === f.status);
+  if (f.view === "new") rows = rows.filter((l) => l.status === "new");
+  if (f.view === "followup") rows = rows.filter((l) => isFollowUpDue(l, ctx.now));
+  if (f.view === "hot") rows = rows.filter((l) => temperatureOf(s, l, ctx.now).level === "hot");
   if (f.multiple) rows = rows.filter((l) => s.quizSubmissions.filter((x) => x.leadId === l.id).length > 1);
   if (f.tagId) rows = rows.filter((l) => s.leadTags.some((lt) => lt.leadId === l.id && lt.tagId === f.tagId));
   if (f.from) rows = rows.filter((l) => l.createdAt >= `${f.from}T00:00:00`);
@@ -145,12 +178,40 @@ export function listLeads(s: Readonly<DbState>, ctx: Ctx, f: LeadFilters = {}): 
       return subs.some((x) => (!f.quizId || x.quizId === f.quizId) && (!f.profile || x.profileName === f.profile));
     });
   }
-  rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  // Relances : la plus ancienne échéance d'abord ; sinon, les plus récents d'abord.
+  if (f.view === "followup") rows.sort((a, b) => (a.followUpAt ?? "").localeCompare(b.followUpAt ?? ""));
+  else rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const pageSize = f.pageSize ?? 20;
   const total = rows.length;
   const pages = Math.max(1, Math.ceil(total / pageSize));
   const page = Math.min(Math.max(1, f.page ?? 1), pages);
-  return { rows: rows.slice((page - 1) * pageSize, page * pageSize).map((l) => toRow(s, l)), total, page, pages, pageSize };
+  return { rows: rows.slice((page - 1) * pageSize, page * pageSize).map((l) => toRow(s, l, ctx.now)), total, page, pages, pageSize };
+}
+
+export interface CrmOverview {
+  total: number;
+  newCount: number;
+  newThisWeek: number;
+  dueCount: number;
+  hotCount: number;
+  /** Prochains prospects à relancer (échéance atteinte), les plus en retard d'abord. */
+  due: LeadRow[];
+}
+
+/** Synthèse affichée en tête du CRM : qui contacter aujourd'hui. */
+export function crmOverview(s: Readonly<DbState>, ctx: Ctx, dueLimit = 5): CrmOverview {
+  const business = requireBusiness(s, ctx);
+  const leads = s.leads.filter((l) => l.businessId === business.id);
+  const weekAgo = new Date(ctx.now.getTime() - 7 * 86_400_000).toISOString();
+  const due = leads.filter((l) => isFollowUpDue(l, ctx.now)).sort((a, b) => (a.followUpAt ?? "").localeCompare(b.followUpAt ?? ""));
+  return {
+    total: leads.length,
+    newCount: leads.filter((l) => l.status === "new").length,
+    newThisWeek: leads.filter((l) => l.createdAt >= weekAgo).length,
+    dueCount: due.length,
+    hotCount: leads.filter((l) => temperatureOf(s, l, ctx.now).level === "hot").length,
+    due: due.slice(0, dueLimit).map((l) => toRow(s, l, ctx.now)),
+  };
 }
 
 /** Noms de profils connus (toutes versions confondues) — alimente le filtre « Profil ». */
@@ -191,11 +252,43 @@ export interface ParticipationView {
   answers: Array<{ question: string; choices: string[]; score: number }>;
 }
 
+export interface TimelineEvent {
+  id: string;
+  kind: "created" | "quiz" | "note" | "appointment" | "cancelled";
+  at: string;
+  title: string;
+  detail?: string;
+  /** Date du rendez-vous concerné (à afficher dans le fuseau de l'entrepreneur). */
+  when?: string;
+}
+
+export interface LeadAppointment {
+  id: string;
+  typeName: string;
+  startsAt: string;
+  endsAt: string;
+  status: Appointment["status"];
+  location: AppointmentType["location"];
+  locationDetail: string;
+  guestNote: string;
+}
+
 export interface LeadDetail {
   lead: Lead;
   tags: Array<{ id: string; name: string; color: string }>;
   notes: LeadNote[];
   participations: ParticipationView[];
+  temperature: TemperatureResult;
+  followUpDue: boolean;
+  /** Tout ce qui est arrivé à ce prospect, du plus récent au plus ancien. */
+  timeline: TimelineEvent[];
+  appointments: LeadAppointment[];
+  /** Matière des messages pré-remplis : dernier quiz terminé et profil obtenu. */
+  lastQuizTitle: string | null;
+  lastProfileName: string | null;
+  businessName: string;
+  /** Fuseau de l'entrepreneur, pour afficher les rendez-vous. */
+  timezone: string;
 }
 
 export function getLead(s: Readonly<DbState>, ctx: Ctx, leadId: string): LeadDetail {
@@ -238,11 +331,37 @@ export function getLead(s: Readonly<DbState>, ctx: Ctx, leadId: string): LeadDet
       };
     });
   const tagIds = s.leadTags.filter((lt) => lt.leadId === lead.id).map((lt) => lt.tagId);
+  const notes = s.leadNotes.filter((n) => n.leadId === lead.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const typeOf = (id: string) => s.appointmentTypes.find((t) => t.id === id);
+  const appointments: LeadAppointment[] = s.appointments
+    .filter((a) => a.leadId === lead.id)
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt))
+    .map((a) => ({ id: a.id, typeName: typeOf(a.typeId)?.name ?? "Rendez-vous", startsAt: a.startsAt, endsAt: a.endsAt, status: a.status, location: typeOf(a.typeId)?.location ?? "video", locationDetail: typeOf(a.typeId)?.locationDetail ?? "", guestNote: a.guestNote }));
+  const done = participations.filter((p) => p.status === "completed");
+  const timeline: TimelineEvent[] = [
+    { id: `created-${lead.id}`, kind: "created", at: lead.createdAt, title: "Entre dans votre CRM", detail: participations.length ? `Via « ${participations[participations.length - 1]!.quizTitle} »` : undefined } satisfies TimelineEvent,
+    ...done.map((p): TimelineEvent => ({ id: `quiz-${p.submissionId}`, kind: "quiz", at: p.completedAt ?? p.startedAt, title: `A terminé « ${p.quizTitle} »`, detail: `${p.profileName ? `Profil ${p.profileName} · ` : ""}score ${p.totalScore}/${p.maxScore}` })),
+    ...notes.map((n): TimelineEvent => ({ id: `note-${n.id}`, kind: "note", at: n.createdAt, title: "Note ajoutée", detail: n.content.length > 140 ? `${n.content.slice(0, 140)}…` : n.content })),
+    ...s.appointments.filter((a) => a.leadId === lead.id).flatMap((a): TimelineEvent[] => {
+      const name = typeOf(a.typeId)?.name ?? "Rendez-vous";
+      const ev: TimelineEvent[] = [{ id: `rdv-${a.id}`, kind: "appointment", at: a.createdAt, title: "A réservé un rendez-vous", detail: name, when: a.startsAt }];
+      if (a.status === "cancelled" && a.cancelledAt) ev.push({ id: `rdv-x-${a.id}`, kind: "cancelled", at: a.cancelledAt, title: a.cancelledBy === "owner" ? "Rendez-vous annulé par vous" : "A annulé son rendez-vous", detail: name });
+      return ev;
+    }),
+  ].sort((a, b) => b.at.localeCompare(a.at));
   return {
     lead,
     tags: s.tags.filter((t) => tagIds.includes(t.id)).map((t) => ({ id: t.id, name: t.name, color: t.color })),
-    notes: s.leadNotes.filter((n) => n.leadId === lead.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
+    notes,
     participations,
+    temperature: temperatureOf(s, lead, ctx.now),
+    followUpDue: isFollowUpDue(lead, ctx.now),
+    timeline,
+    appointments,
+    lastQuizTitle: done[0]?.quizTitle ?? null,
+    lastProfileName: done[0]?.profileName ?? null,
+    businessName: business.name,
+    timezone: s.bookingSettings.find((x) => x.businessId === business.id)?.timezone ?? "Africa/Abidjan",
   };
 }
 
@@ -258,6 +377,30 @@ function requireLead(s: Readonly<DbState>, ctx: Ctx, leadId: string): { business
 export function updateLeadStatus(s: DbState, ctx: Ctx, leadId: string, status: LeadStatus): Lead {
   const { lead } = requireLead(s, ctx, leadId);
   lead.status = status;
+  if (isClosed(lead)) lead.followUpAt = null; // un prospect clos n'a plus de relance à faire
+  lead.lastInteractionAt = isoNow(ctx);
+  lead.updatedAt = lead.lastInteractionAt;
+  return lead;
+}
+
+/** Programme (date AAAA-MM-JJ) ou retire (`null`) la relance d'un prospect. La date ne peut pas être passée de plus d'un jour (fuseaux). */
+export function setFollowUp(s: DbState, ctx: Ctx, leadId: string, date: string | null): Lead {
+  const { lead } = requireLead(s, ctx, leadId);
+  if (date === null) {
+    lead.followUpAt = null;
+  } else {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) throw validation("Date de relance invalide.");
+    if (isClosed(lead)) throw validation("Ce prospect est clos : aucune relance à prévoir.");
+    lead.followUpAt = `${date}T12:00:00.000Z`;
+  }
+  lead.updatedAt = isoNow(ctx);
+  return lead;
+}
+
+/** Relance faite : elle est retirée et le prospect compte une interaction de plus. */
+export function completeFollowUp(s: DbState, ctx: Ctx, leadId: string): Lead {
+  const { lead } = requireLead(s, ctx, leadId);
+  lead.followUpAt = null;
   lead.lastInteractionAt = isoNow(ctx);
   lead.updatedAt = lead.lastInteractionAt;
   return lead;
@@ -311,6 +454,7 @@ export function deleteLead(s: DbState, ctx: Ctx, leadId: string): void {
   const { lead } = requireLead(s, ctx, leadId);
   for (const sub of s.quizSubmissions) if (sub.leadId === lead.id) sub.leadId = null;
   s.leadSubmissions = s.leadSubmissions.filter((ls) => ls.leadId !== lead.id);
+  s.appointments = s.appointments.filter((a) => a.leadId !== lead.id); // coordonnées du visiteur : effacées aussi
   s.leadNotes = s.leadNotes.filter((n) => n.leadId !== lead.id);
   s.leadTags = s.leadTags.filter((lt) => lt.leadId !== lead.id);
   s.leads = s.leads.filter((l) => l.id !== lead.id);

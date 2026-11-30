@@ -50,6 +50,11 @@ async function loadBusinessData(tx: Tx, s: DbState, businessId: string) {
     fetch(tx, "publications", eq(t.publications.businessId, businessId)),
     fetch(tx, "aiGenerations", eq(t.aiGenerations.businessId, businessId)),
   ]);
+  [s.appointmentTypes, s.bookingSettings, s.appointments] = await Promise.all([
+    fetch(tx, "appointmentTypes", eq(t.appointmentTypes.businessId, businessId)),
+    fetch(tx, "bookingSettings", eq(t.bookingSettings.businessId, businessId)),
+    fetch(tx, "appointments", eq(t.appointments.businessId, businessId)),
+  ]);
   const leadIds = s.leads.map((l) => l.id);
   [s.leadSubmissions, s.leadTags, s.leadNotes] = await Promise.all([
     fetch(tx, "leadSubmissions", inIds(t.leadSubmissions.leadId, leadIds)),
@@ -120,6 +125,34 @@ async function load(tx: Tx, scope: Scope): Promise<DbState> {
 
   }
 
+  if ("booking" in scope) {
+    // Réservation publique : l'espace, ses types et disponibilités, les rendez-vous à venir (créneaux pris) et le prospect concerné.
+    s.businesses = await fetch(tx, "businesses", eq(t.businesses.slug, scope.booking));
+    const b = s.businesses[0];
+    if (!b) return s;
+    const from = new Date(Date.now() - 86_400_000);
+    [s.appointmentTypes, s.bookingSettings, s.appointments] = await Promise.all([
+      fetch(tx, "appointmentTypes", eq(t.appointmentTypes.businessId, b.id)),
+      fetch(tx, "bookingSettings", eq(t.bookingSettings.businessId, b.id)),
+      fetch(tx, "appointments", and(eq(t.appointments.businessId, b.id), gte(t.appointments.startsAt, from))),
+    ]);
+    s.leads = scope.email ? await fetch(tx, "leads", and(eq(t.leads.businessId, b.id), eq(t.leads.email, scope.email))) : [];
+    s.leadSubmissions = await fetch(tx, "leadSubmissions", inIds(t.leadSubmissions.leadId, s.leads.map((l) => l.id)));
+    return s;
+  }
+
+  if ("appointmentToken" in scope) {
+    s.appointments = await fetch(tx, "appointments", eq(t.appointments.cancelToken, scope.appointmentToken));
+    const a = s.appointments[0];
+    if (!a) return s;
+    [s.businesses, s.appointmentTypes, s.bookingSettings] = await Promise.all([
+      fetch(tx, "businesses", eq(t.businesses.id, a.businessId)),
+      fetch(tx, "appointmentTypes", eq(t.appointmentTypes.id, a.typeId)),
+      fetch(tx, "bookingSettings", eq(t.bookingSettings.businessId, a.businessId)),
+    ]);
+    return s;
+  }
+
   if ("email" in scope) {
     s.users = await fetch(tx, "users", eq(t.users.email, scope.email));
     s.accounts = await fetch(tx, "accounts", inIds(t.accounts.userId, s.users.map((u) => u.id)));
@@ -152,6 +185,7 @@ function mapDbError(err: unknown): never {
   const code = e.code ?? e.cause?.code;
   if (code === PG_UNIQUE) {
     const c = e.constraint_name ?? e.cause?.constraint_name ?? e.constraint ?? "";
+    if (c.includes("slot")) throw conflict("Ce créneau vient d'être réservé. Choisissez-en un autre.");
     if (c.includes("email")) throw conflict("Un compte existe déjà avec cette adresse email.", { email: "Adresse déjà utilisée." });
     if (c.includes("slug")) throw conflict("Cette adresse est déjà utilisée.", { slug: "Adresse déjà utilisée." });
     throw conflict("Cette opération entre en conflit avec des données existantes. Réessayez.");

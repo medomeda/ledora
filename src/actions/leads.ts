@@ -2,7 +2,7 @@
 import { revalidatePath } from "next/cache";
 import { authed, type ActionResult } from "@/actions/_shared";
 import "@/server/bootstrap";
-import { deleteLeadSchema, deleteNoteSchema, leadNoteSchema, leadTagSchema, removeLeadTagSchema, updateLeadSchema, updateLeadStatusSchema } from "@/lib/validations";
+import { completeFollowUpSchema, deleteLeadSchema, followUpSchema, deleteNoteSchema, leadNoteSchema, leadTagSchema, removeLeadTagSchema, updateLeadSchema, updateLeadStatusSchema } from "@/lib/validations";
 import * as leads from "@/services/lead.service";
 
 const touch = (id?: string) => {
@@ -50,5 +50,17 @@ export async function removeTagAction(raw: unknown): Promise<ActionResult> {
 export async function deleteLeadAction(raw: unknown): Promise<ActionResult> {
   const res = await authed(deleteLeadSchema, raw, (i, ctx, _u, db) => db.txv((s) => leads.deleteLead(s, ctx, i.leadId)));
   if (res.ok) touch();
+  return res;
+}
+
+export async function setFollowUpAction(raw: unknown): Promise<ActionResult> {
+  const res = await authed(followUpSchema, raw, (i, ctx, _u, db) => db.txv((s) => leads.setFollowUp(s, ctx, i.leadId, i.date)));
+  if (res.ok) touch((raw as { leadId: string }).leadId);
+  return res;
+}
+
+export async function completeFollowUpAction(raw: unknown): Promise<ActionResult> {
+  const res = await authed(completeFollowUpSchema, raw, (i, ctx, _u, db) => db.txv((s) => leads.completeFollowUp(s, ctx, i.leadId)));
+  if (res.ok) touch((raw as { leadId: string }).leadId);
   return res;
 }

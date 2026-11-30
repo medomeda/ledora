@@ -250,6 +250,8 @@ export interface Lead {
   phone: string;
   status: LeadStatus;
   lastInteractionAt: ISODateTime | null;
+  /** Date de la prochaine relance (le jour compte, pas l'heure) ; `null` = aucune relance prévue. */
+  followUpAt: ISODateTime | null;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }
@@ -366,4 +368,69 @@ export interface PlatformSettings {
   /** Message affiché en bandeau dans l'espace de tous les clients (vide = aucun). */
   announcement: string;
   planOverrides: Partial<Record<PlanId, PlanOverride>>;
+}
+
+// ---- Rendez-vous ------------------------------------------------------------------------------------------------
+
+export type AppointmentLocation = "video" | "phone" | "in_person" | "whatsapp";
+export type AppointmentStatus = "confirmed" | "cancelled" | "completed" | "no_show";
+
+/** Un type de rendez-vous proposé au public (ex. « Diagnostic offert, 30 min »), réservable à `/rdv/<espace>/<slug>`. */
+export interface AppointmentType {
+  id: string;
+  businessId: string;
+  name: string;
+  /** Unique par espace. */
+  slug: string;
+  description: string;
+  durationMin: number;
+  location: AppointmentLocation;
+  /** Lien de visio, numéro de téléphone ou adresse, selon `location`. Communiqué au prospect après la réservation. */
+  locationDetail: string;
+  active: boolean;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
+/** Plage horaire dans une journée, heures locales de l'entrepreneur (« 09:00 » – « 12:30 »). */
+export interface TimeRange { start: string; end: string }
+export type WeekdayKey = "mon" | "tue" | "wed" | "thu" | "fri" | "sat" | "sun";
+export type WeeklyHours = Record<WeekdayKey, TimeRange[]>;
+
+/** Disponibilités d'un espace (une ligne par espace). */
+export interface BookingSettings {
+  businessId: string;
+  /** Fuseau IANA de l'entrepreneur (ex. « Africa/Abidjan ») : les horaires ci-dessous sont exprimés dedans. */
+  timezone: string;
+  weekly: WeeklyHours;
+  /** Jours entièrement bloqués (AAAA-MM-JJ) : congés, jours fériés. */
+  blockedDates: string[];
+  /** Délai minimum entre la réservation et le rendez-vous. */
+  minNoticeHours: number;
+  /** Jusqu'à combien de jours à l'avance on peut réserver. */
+  horizonDays: number;
+  updatedAt: ISODateTime;
+}
+
+export interface Appointment {
+  id: string;
+  businessId: string;
+  typeId: string;
+  /** Prospect du CRM (créé ou retrouvé par son e-mail à la réservation). */
+  leadId: string | null;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  status: AppointmentStatus;
+  guestName: string;
+  guestEmail: string;
+  guestPhone: string;
+  guestNote: string;
+  /** Fuseau du visiteur au moment de la réservation (pour afficher l'heure comme il l'a choisie). */
+  guestTimezone: string;
+  /** Jeton secret du lien d'annulation envoyé au visiteur. */
+  cancelToken: string;
+  cancelledAt: ISODateTime | null;
+  cancelledBy: "guest" | "owner" | null;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
 }

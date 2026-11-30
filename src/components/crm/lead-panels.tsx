@@ -1,15 +1,16 @@
 "use client";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { BellRing, Check, Mail, MessageCircle, Pencil, Phone, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { addNoteAction, addTagAction, deleteLeadAction, deleteNoteAction, removeTagAction, updateLeadAction, updateLeadStatusAction } from "@/actions/leads";
+import { addNoteAction, addTagAction, completeFollowUpAction, deleteLeadAction, deleteNoteAction, removeTagAction, setFollowUpAction, updateLeadAction, updateLeadStatusAction } from "@/actions/leads";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER } from "@/lib/constants/labels";
-import { fmtDateTime } from "@/lib/utils/dates";
+import { mailtoLink, MESSAGE_KIND_LABELS, whatsappLink, type MessageKind } from "@/lib/crm/messages";
+import { fmtDate, fmtDateTime } from "@/lib/utils/dates";
 import type { LeadStatus } from "@/types/domain";
 
 type Res = { ok: boolean; error?: string };
@@ -106,4 +107,62 @@ export function LeadActions({ leadId, firstName, lastName, phone, email }: { lea
         onConfirm={() => run(() => deleteLeadAction({ leadId }), "Prospect supprimé.", () => router.push("/crm"))} />
     </>
   );
+}
+
+/** Jour (AAAA-MM-JJ) dans `n` jours, à partir de maintenant. */
+const dayPlus = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Relance : choisir une date (raccourcis ou calendrier), la retirer ou la marquer comme faite. */
+export function FollowUpPanel({ leadId, followUpAt, due, closed }: { leadId: string; followUpAt: string | null; due: boolean; closed: boolean }) {
+  const { run, pending } = useRun();
+  const [date, setDate] = useState("");
+  const [today] = useState(() => dayPlus(0));
+  const set = (d: string | null, msg: string) => run(() => setFollowUpAction({ leadId, date: d }), msg, () => setDate(""));
+  if (closed) return <p className="text-sm text-muted-foreground">Ce prospect est clos : aucune relance à prévoir.</p>;
+  return (
+    <div className="space-y-3">
+      {followUpAt ? (
+        <div className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm ${due ? "bg-accent-soft text-accent-soft-foreground" : "bg-muted"}`}>
+          <span className="flex items-center gap-2 font-medium"><BellRing className="size-4" aria-hidden />{due ? "À relancer" : "Relance prévue"} · {fmtDate(followUpAt)}</span>
+          <Button size="sm" variant="outline" loading={pending} onClick={() => run(() => completeFollowUpAction({ leadId }), "Relance faite.")}><Check /> Fait</Button>
+        </div>
+      ) : <p className="text-sm text-muted-foreground">Aucune relance prévue.</p>}
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Programmer une relance">
+        {([["Aujourd'hui", 0], ["Demain", 1], ["Dans 3 jours", 3], ["Dans 1 semaine", 7], ["Dans 1 mois", 30]] as const).map(([label, n]) => <Button key={label} type="button" size="sm" variant="outline" disabled={pending} onClick={() => set(dayPlus(n), `Relance programmée : ${label.toLowerCase()}.`)}>{label}</Button>)}
+      </div>
+      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); if (date) set(date, "Relance programmée."); }}>
+        <Input type="date" aria-label="Date de relance" value={date} min={today} onChange={(e) => setDate(e.target.value)} className="h-9" />
+        <Button type="submit" size="sm" variant="outline" disabled={!date || pending}>Programmer</Button>
+      </form>
+      {followUpAt && <Button type="button" size="sm" variant="ghost" className="-ml-2" disabled={pending} onClick={() => set(null, "Relance retirée.")}>Retirer la relance</Button>}
+    </div>
+  );
+}
+
+/** Contact en un clic : message pré-rempli (modifiable) à envoyer par WhatsApp ou par e-mail. */
+export function QuickContact({ email, phone, messages }: { email: string; phone: string; messages: Record<MessageKind, { subject: string; body: string }> }) {
+  const kinds = Object.keys(messages) as MessageKind[];
+  const [kind, setKind] = useState<MessageKind>(kinds[0]!);
+  const [body, setBody] = useState(messages[kind].body);
+  const pick = (k: MessageKind) => { setKind(k); setBody(messages[k].body); };
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Type de message">
+        {kinds.map((k) => <button key={k} type="button" onClick={() => pick(k)} aria-pressed={kind === k} className={`rounded-full border px-3 py-1 text-xs ${kind === k ? "border-primary bg-primary text-primary-foreground" : "bg-card text-muted-foreground hover:text-foreground"}`}>{MESSAGE_KIND_LABELS[k]}</button>)}
+      </div>
+      <Textarea aria-label="Message" rows={6} value={body} maxLength={1500} onChange={(e) => setBody(e.target.value)} />
+      <div className="flex flex-wrap gap-2">
+        {phone && <Button asChild size="sm"><a href={whatsappLink(phone, body)} target="_blank" rel="noopener noreferrer"><MessageCircle /> WhatsApp</a></Button>}
+        <Button asChild size="sm" variant="outline"><a href={mailtoLink(email, messages[kind].subject, body)}><Mail /> E-mail</a></Button>
+        {phone && <Button asChild size="sm" variant="outline"><a href={`tel:${phone.replace(/\s/g, "")}`}><Phone /> Appeler</a></Button>}
+      </div>
+      {!phone && <p className="text-xs text-muted-foreground">Pas de numéro : seul l&apos;e-mail est disponible.</p>}
+    </div>
+  );
+}
+
+/** « Fait » : marque la relance comme traitée sans quitter la liste. */
+export function CompleteFollowUpButton({ leadId }: { leadId: string }) {
+  const { run, pending } = useRun();
+  return <Button size="sm" variant="outline" loading={pending} onClick={() => run(() => completeFollowUpAction({ leadId }), "Relance faite.")}><Check /> Fait</Button>;
 }

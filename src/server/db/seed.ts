@@ -201,6 +201,11 @@ function seed(s: DbState) {
     const age = (now.getTime() - new Date(l.createdAt).getTime()) / 86400000;
     const status = statusFor(age);
     if (status !== "new") updateLeadStatus(s, ctxAt(new Date(new Date(l.createdAt).getTime() + 86400000 * Math.min(age, 1 + random() * 3))), l.id, status);
+    // Relances (déterministes, sans toucher au tirage aléatoire) : quelques-unes en retard ou du jour, d'autres à venir.
+    if (age < 20 && (status === "to_contact" || status === "contacted" || status === "qualified") && i % 3 === 0) {
+      const offset = i % 6 === 0 ? -(1 + (i % 3)) : 1 + (i % 6);
+      l.followUpAt = new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate() + offset, 12)).toISOString();
+    }
     if (i % 5 === 0) addLeadTag(s, ctxAt(new Date(l.createdAt)), l.id, pick(manual));
     if (i % 7 === 0) addNote(s, ctxAt(new Date(new Date(l.createdAt).getTime() + 3600000 * 5)), l.id, pick(["Appel de découverte prévu jeudi.", "A demandé un devis pour le programme « Budget serein ».", "Très motivée, à relancer par WhatsApp.", "Souhaite d'abord comparer avec une autre offre.", "Premier échange cordial, à recontacter la semaine prochaine."]));
   });
