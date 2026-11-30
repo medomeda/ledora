@@ -75,7 +75,7 @@ Tailwind CSS v4 · composants façon shadcn/ui (Radix UI) · React Hook Form + Z
 (« Améliorer avec l'IA »), et ajuster un brouillon existant depuis le créateur (bouton « Ajuster avec l'IA »). L'IA propose,
 vous validez : rien n'est publié automatiquement. Par défaut le modèle de la plateforme est **simulé** (`AI_PROVIDER=mock`) ;
 avec `AI_PROVIDER=anthropic|openai|google|mistral|groq|openrouter` et `AI_API_KEY`, la plateforme offre un vrai modèle dans le quota de
-chaque offre. **Chaque client peut aussi utiliser sa propre clé** (Paramètres → Intelligence artificielle) : fournisseur et modèle au choix,
+chaque offre. **Chaque client choisit librement** (Paramètres → Intelligence artificielle) entre ce quota inclus dans son offre et **sa propre clé**, et peut basculer à tout moment sans perdre sa clé : fournisseur et modèle au choix,
 clé testée puis chiffrée (AES-256-GCM, `AI_KEYS_SECRET`), jamais réaffichée, générations hors quota. `LEADORA_FEATURE_AI=0` désactive tout.
 
 **Au chaud (désactivés)** : le module **Assistant IA** du menu (`LEADORA_FEATURE_ASSISTANT=1`) et le calendrier de

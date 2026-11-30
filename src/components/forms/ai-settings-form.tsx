@@ -3,8 +3,9 @@ import { ExternalLink, Eye, EyeOff, KeyRound, ShieldCheck, Trash2 } from "lucide
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { removeAiKeyAction, saveAiKeyAction, setAiModelAction } from "@/actions/ai-settings";
+import { removeAiKeyAction, saveAiKeyAction, setAiModeAction, setAiModelAction } from "@/actions/ai-settings";
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils/cn";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";
@@ -13,16 +14,22 @@ import { VENDORS, vendorInfo } from "@/services/ai/vendors";
 import type { AiVendor } from "@/types/domain";
 
 interface Props {
-  current: { vendor: AiVendor; model: string; keyHint: string } | null;
-  /** Quota de la plateforme : affiché pour comparer. */
+  /** Clé personnelle enregistrée (même si elle n'est pas utilisée en ce moment). */
+  current: { vendor: AiVendor; model: string; keyHint: string; active: boolean } | null;
+  /** Quota de la plateforme selon l'offre : `limit` null = illimité. */
   usage: { used: number; limit: number | null };
+  planName: string;
 }
 
 /** Choix du modèle de langage : quota inclus dans l'offre, ou clé personnelle chez le fournisseur de son choix. */
-export function AiSettingsForm({ current, usage }: Props) {
+export function AiSettingsForm({ current, usage, planName }: Props) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [editing, setEditing] = useState(!current);
+  /** Le client a cliqué sur « Mon propre modèle » sans avoir encore de clé : on lui montre le formulaire. */
+  const [wantsOwn, setWantsOwn] = useState(false);
+  const own = current ? current.active : wantsOwn;
+  const quotaLeft = usage.limit === null ? null : Math.max(0, usage.limit - usage.used);
   const [vendor, setVendor] = useState<AiVendor>(current?.vendor ?? "anthropic");
   const [model, setModel] = useState(current?.model ?? vendorInfo(current?.vendor ?? "anthropic").defaultModel);
   const [apiKey, setApiKey] = useState("");
@@ -31,30 +38,45 @@ export function AiSettingsForm({ current, usage }: Props) {
   const [confirmRemove, setConfirmRemove] = useState(false);
   const info = vendorInfo(vendor);
 
+  const chooseMode = (mode: "platform" | "own") => start(async () => { const r = await setAiModeAction({ mode }); if (r.ok) { toast.success(mode === "own" ? "L'IA utilise maintenant votre propre modèle." : "L'IA utilise maintenant le quota de votre offre."); router.refresh(); } else toast.error(r.error); });
   const pickVendor = (v: AiVendor) => { setVendor(v); setModel(vendorInfo(v).defaultModel); setErrors({}); };
   const save = () => start(async () => {
     setErrors({});
     const r = await saveAiKeyAction({ vendor, model, apiKey });
-    if (r.ok) { toast.success("Clé vérifiée et enregistrée. L'IA utilise maintenant votre modèle."); setApiKey(""); setEditing(false); router.refresh(); }
+    if (r.ok) { toast.success("Clé vérifiée et enregistrée. L'IA utilise maintenant votre modèle."); setApiKey(""); setEditing(false); setWantsOwn(false); router.refresh(); }
     else { setErrors(r.fieldErrors ?? { _: r.error }); }
   });
-  const remove = () => start(async () => { const r = await removeAiKeyAction(); if (r.ok) { toast.success("Clé supprimée. L'IA repasse sur le quota de votre offre."); setConfirmRemove(false); setEditing(true); setApiKey(""); router.refresh(); } else toast.error(r.error); });
+  const remove = () => start(async () => { const r = await removeAiKeyAction(); if (r.ok) { toast.success("Clé supprimée. L'IA repasse sur le quota de votre offre."); setConfirmRemove(false); setEditing(true); setWantsOwn(false); setApiKey(""); router.refresh(); } else toast.error(r.error); });
   const changeModel = (m: string) => start(async () => { const r = await setAiModelAction({ model: m }); if (r.ok) { toast.success("Modèle mis à jour."); router.refresh(); } else toast.error(r.fieldErrors?.model ?? r.error); });
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className={`rounded-xl border p-4 ${current ? "" : "border-primary/50 bg-muted/40"}`}>
-          <p className="flex items-center gap-2 text-sm font-medium">Quota inclus {!current && <Badge tone="success">Utilisé</Badge>}</p>
-          <p className="mt-1 text-sm text-muted-foreground">Rien à configurer. {usage.limit === null ? "Utilisation illimitée avec votre offre." : `${usage.used} / ${usage.limit} générations ce mois-ci.`}</p>
-        </div>
-        <div className={`rounded-xl border p-4 ${current ? "border-primary/50 bg-muted/40" : ""}`}>
-          <p className="flex items-center gap-2 text-sm font-medium">Mon propre modèle {current && <Badge tone="success">Utilisé</Badge>}</p>
-          <p className="mt-1 text-sm text-muted-foreground">Votre clé d&apos;API, le modèle de votre choix, sans limite de quota. Les coûts sont facturés par votre fournisseur.</p>
-        </div>
+      <div role="radiogroup" aria-label="Modèle d'IA utilisé" className="grid gap-3 sm:grid-cols-2">
+        <button type="button" role="radio" aria-checked={!own} disabled={pending} onClick={() => { setWantsOwn(false); if (current?.active) chooseMode("platform"); }} className={cn("rounded-xl border p-4 text-left transition-colors", !own ? "border-primary bg-muted/40 ring-1 ring-primary" : "hover:border-primary/40")}>
+          <span className="flex items-center gap-2 text-sm font-medium">Quota inclus dans mon offre {!own && <Badge tone="success">Utilisé</Badge>}</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Rien à configurer. Offre {planName} : {usage.limit === null ? "utilisation illimitée." : `${usage.limit} générations par mois.`}</span>
+        </button>
+        <button type="button" role="radio" aria-checked={own} disabled={pending} onClick={() => { if (current) { if (!current.active) chooseMode("own"); } else setWantsOwn(true); }} className={cn("rounded-xl border p-4 text-left transition-colors", own ? "border-primary bg-muted/40 ring-1 ring-primary" : "hover:border-primary/40")}>
+          <span className="flex items-center gap-2 text-sm font-medium">Mon propre modèle {own && <Badge tone="success">Utilisé</Badge>}</span>
+          <span className="mt-1 block text-sm text-muted-foreground">Votre clé d&apos;API et le modèle de votre choix, sans limite de quota. Les coûts sont facturés par votre fournisseur.</span>
+        </button>
       </div>
 
-      {current && !editing ? (
+      {!own && (
+        <div className="space-y-2 rounded-xl border p-4">
+          {usage.limit !== null && (
+            <>
+              <div className="flex justify-between text-sm"><span>Générations ce mois-ci</span><span className="text-muted-foreground">{usage.used} / {usage.limit}</span></div>
+              <div className="h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={usage.used} aria-valuemin={0} aria-valuemax={usage.limit} aria-label="Générations IA du mois"><div className={cn("h-full rounded-full", quotaLeft === 0 ? "bg-destructive" : "bg-accent")} style={{ width: `${Math.min(100, (usage.used / usage.limit) * 100)}%` }} /></div>
+            </>
+          )}
+          {quotaLeft === 0 && <p role="alert" className="text-sm text-destructive">Quota du mois atteint. Passez sur votre propre modèle pour continuer, ou attendez le 1er du mois.</p>}
+          {current && <p className="text-sm text-muted-foreground">Votre clé {vendorInfo(current.vendor).label.split(" (")[0]} (…{current.keyHint}) reste enregistrée : choisissez « Mon propre modèle » pour l&apos;utiliser de nouveau.</p>}
+          {usage.limit === null && !current && <p className="text-sm text-muted-foreground">Votre offre n&apos;impose aucune limite de générations.</p>}
+        </div>
+      )}
+
+      {!own ? null : current && !editing ? (
         <div className="space-y-3 rounded-xl border p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">

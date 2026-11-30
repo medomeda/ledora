@@ -318,6 +318,8 @@ export interface AiCredential {
   keyCipher: string;
   /** Les 4 derniers caractères de la clé, pour l'affichage. */
   keyHint: string;
+  /** Vrai : l'IA utilise ce modèle (hors quota). Faux : la clé reste enregistrée mais l'IA utilise le quota de l'offre. */
+  active: boolean;
   createdAt: ISODateTime;
   updatedAt: ISODateTime;
 }

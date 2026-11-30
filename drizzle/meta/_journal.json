@@ -15,6 +15,13 @@
       "when": 1796035947346,
       "tag": "0001_cle_ia_personnelle",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796036480542,
+      "tag": "0002_mode_ia",
+      "breakpoints": true
     }
   ]
 }

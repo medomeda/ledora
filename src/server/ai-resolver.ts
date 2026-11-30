@@ -12,14 +12,15 @@ export interface ResolvedAi { provider: AiProvider; business: Business; ownKey: 
 
 /**
  * Choisit le modèle à utiliser pour cet espace :
- *  - clé personnelle enregistrée → le modèle du client, SANS limite de quota (les coûts sont chez son fournisseur) ;
+ *  - le client a choisi « mon propre modèle » (clé enregistrée et activée) → son modèle, SANS limite de quota (les coûts sont chez son fournisseur) ;
  *  - sinon → le fournisseur de la plateforme, avec le quota de l'offre.
  * La clé n'est déchiffrée que le temps de la requête.
  */
 export async function resolveAi(db: Db, ctx: Ctx): Promise<ResolvedAi> {
   const found = await db.read((s) => {
     const business = requireBusiness(s, ctx);
-    const cred = s.aiCredentials.find((c) => c.businessId === business.id);
+    const saved = s.aiCredentials.find((c) => c.businessId === business.id);
+    const cred = saved?.active ? saved : undefined; // une clé enregistrée mais désactivée ne sert pas : le client a choisi le quota de l'offre
     if (!cred) assertAiQuota(s, ctx); // lève si le quota de l'offre est atteint
     return { business, cred };
   });

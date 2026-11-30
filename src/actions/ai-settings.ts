@@ -4,7 +4,7 @@ import { authed, rateLimit, type ActionResult } from "@/actions/_shared";
 import "@/server/bootstrap";
 import { getFeatures } from "@/lib/features";
 import { encryptSecret, keyHint } from "@/lib/ai/secret";
-import { aiCredentialSchema, aiModelSchema } from "@/lib/validations";
+import { aiCredentialSchema, aiModeSchema, aiModelSchema } from "@/lib/validations";
 import { AppError } from "@/server/errors";
 import { createLlmProvider } from "@/services/ai";
 import * as ai from "@/services/ai.service";
@@ -47,3 +47,11 @@ export async function removeAiKeyAction(): Promise<ActionResult> {
   return res;
 }
 
+
+/** Choix libre : le quota inclus dans l'offre, ou son propre modèle (clé déjà enregistrée). Aucune clé n'est effacée. */
+export async function setAiModeAction(raw: unknown): Promise<ActionResult> {
+  if (!getFeatures().ai) return off;
+  const res = await authed(aiModeSchema, raw, (input, ctx, _u, db) => db.txv((s) => ai.setAiMode(s, ctx, input.mode)));
+  if (res.ok) revalidatePath("/settings");
+  return res;
+}

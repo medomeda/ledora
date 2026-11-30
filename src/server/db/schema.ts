@@ -223,6 +223,7 @@ export const aiCredentials = pgTable("ai_credentials", {
   model: text("model").notNull(),
   keyCipher: text("key_cipher").notNull(),
   keyHint: text("key_hint").notNull(),
+  active: boolean("active").notNull().default(true),
   createdAt: ts("created_at").notNull(),
   updatedAt: ts("updated_at").notNull(),
 });

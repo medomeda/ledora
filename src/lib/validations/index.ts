@@ -239,3 +239,4 @@ export const aiCredentialSchema = z.object({
   apiKey: z.string().trim().min(10, "Clé trop courte.").max(300, "Clé trop longue.").regex(/^\S+$/, "La clé ne doit pas contenir d'espace."),
 });
 export const aiModelSchema = z.object({ model: aiModel });
+export const aiModeSchema = z.object({ mode: z.enum(["platform", "own"]) });

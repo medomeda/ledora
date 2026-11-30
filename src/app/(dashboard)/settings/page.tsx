@@ -58,7 +58,7 @@ export default async function SettingsPage() {
       {getFeatures().ai && (
         <Card>
           <CardHeader><div><CardTitle>Intelligence artificielle</CardTitle><CardDescription>Choisissez le modèle qui rédige vos quiz et reformule vos textes.</CardDescription></div></CardHeader>
-          <CardBody><AiSettingsForm current={credential ? { vendor: credential.vendor, model: credential.model, keyHint: credential.keyHint } : null} usage={usage} /></CardBody>
+          <CardBody><AiSettingsForm current={credential ? { vendor: credential.vendor, model: credential.model, keyHint: credential.keyHint, active: credential.active } : null} usage={usage} planName={plan.name} /></CardBody>
         </Card>
       )}
       <Card>

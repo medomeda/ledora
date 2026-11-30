@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { decryptSecret, encryptSecret, keyHint } from "@/lib/ai/secret";
 import { ctxFor } from "@/server/context";
-import { assertAiQuota, getCredentialView, getUsage, recordGeneration, removeCredential, saveCredential, setCredentialModel } from "@/services/ai.service";
+import { assertAiQuota, getCredentialView, getUsage, recordGeneration, removeCredential, saveCredential, setAiMode, setCredentialModel } from "@/services/ai.service";
+import { resolveAi } from "@/server/ai-resolver";
+import type { DbState } from "@/server/db/store";
 import { createLlmProvider } from "@/services/ai";
 import { extractJson, LlmProvider } from "@/services/ai/llm-provider";
 import { AiProviderError } from "@/services/ai/types";
@@ -186,5 +188,52 @@ describe("IA : clé personnelle et quota", () => {
     expect(() => assertAiQuota(w.s, ctx)).toThrow(/limite/);
     for (let i = 0; i < 5; i++) recordGeneration(w.s, ctx, { type: "improve", input: {}, output: [], provider: "openai", model: "m", status: "success", ownKey: true });
     expect(getUsage(w.s, w.business, ctx.now).used).toBe(limit); // inchangé par les 5 générations « clé personnelle »
+  });
+});
+
+describe("IA : libre choix entre le modèle de la plateforme et le sien", () => {
+  const fakeDb = (s: DbState) => ({ read: async <R>(fn: (x: Readonly<DbState>) => R) => fn(s), tx: async <R>(fn: (x: DbState) => R) => fn(s), txv: async (fn: (x: DbState) => unknown) => void fn(s) });
+
+  it("« mon propre modèle » exige une clé enregistrée ; le choix ne l'efface jamais", () => {
+    const w = makeWorld();
+    const ctx = ctxFor(w.user.id);
+    expect(() => setAiMode(w.s, ctx, "own")).toThrow(/clé d'API/);
+    setAiMode(w.s, ctx, "platform"); // sans clé : sans effet
+    saveCredential(w.s, ctx, { vendor: "openai", model: "gpt-4o-mini", keyCipher: encryptSecret("sk-abcdefghijkl"), keyHint: "ijkl" });
+    expect(getCredentialView(w.s, ctx)!.active).toBe(true); // une clé qu'on vient de saisir est utilisée tout de suite
+    setAiMode(w.s, ctx, "platform");
+    expect(getCredentialView(w.s, ctx)).toMatchObject({ active: false, keyHint: "ijkl" }); // clé conservée
+    setAiMode(w.s, ctx, "own");
+    expect(getCredentialView(w.s, ctx)!.active).toBe(true);
+  });
+
+  it("choisit le bon modèle à chaque requête et applique le quota seulement au modèle de la plateforme", async () => {
+    const w = makeWorld();
+    const ctx = ctxFor(w.user.id);
+    const db = fakeDb(w.s);
+    // Sans clé : plateforme (simulée), avec quota.
+    const a = await resolveAi(db, ctx);
+    expect(a).toMatchObject({ ownKey: false });
+    expect(a.provider.name).toBe("mock");
+    // Quota épuisé : la plateforme refuse…
+    const limit = getUsage(w.s, w.business, ctx.now).limit!;
+    for (let i = 0; i < limit; i++) recordGeneration(w.s, ctx, { type: "improve", input: {}, output: [], provider: "mock", model: "m", status: "success" });
+    await expect(resolveAi(db, ctx)).rejects.toThrow(/propre clé/);
+    // …mais avec sa clé activée, plus de limite : c'est le modèle du client qui répond.
+    saveCredential(w.s, ctx, { vendor: "anthropic", model: "claude-haiku-5-5", keyCipher: encryptSecret("sk-ant-abcdefghij"), keyHint: "ghij" });
+    const own = await resolveAi(db, ctx);
+    expect(own).toMatchObject({ ownKey: true });
+    expect(own.provider).toMatchObject({ name: "anthropic", model: "claude-haiku-5-5" });
+    // Retour volontaire au quota : la clé reste enregistrée mais n'est plus utilisée, et le quota s'applique de nouveau.
+    setAiMode(w.s, ctx, "platform");
+    await expect(resolveAi(db, ctx)).rejects.toThrow(/limite/);
+    expect(w.s.aiCredentials).toHaveLength(1);
+  });
+
+  it("signale une clé illisible (secret changé) au lieu de planter", async () => {
+    const w = makeWorld();
+    const ctx = ctxFor(w.user.id);
+    saveCredential(w.s, ctx, { vendor: "openai", model: "m", keyCipher: "v1.abc.def.ghi", keyHint: "zzzz" });
+    await expect(resolveAi(fakeDb(w.s), ctx)).rejects.toThrow(/plus lisible/);
   });
 });
