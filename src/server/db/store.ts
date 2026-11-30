@@ -1,7 +1,7 @@
 import "server-only";
 import { resolve } from "node:path";
 import { isDemoMode } from "@/lib/demo";
-import type { AiGeneration, AuditLog, Business, Lead, LeadNote, LeadSubmission, LeadTag, PlatformSettings, Publication, Quiz, QuizSubmission, QuizVersion, QuizVisit, Tag, User } from "@/types/domain";
+import type { AiCredential, AiGeneration, AuditLog, Business, Lead, LeadNote, LeadSubmission, LeadTag, PlatformSettings, Publication, Quiz, QuizSubmission, QuizVersion, QuizVisit, Tag, User } from "@/types/domain";
 
 /**
  * Accès aux données. Les services de règles métier (src/services) travaillent sur un `DbState` en mémoire ; ce module
@@ -64,6 +64,7 @@ export interface DbState {
   leadNotes: LeadNote[];
   publications: Publication[];
   aiGenerations: AiGeneration[];
+  aiCredentials: AiCredential[];
   auditLogs: AuditLog[];
   settings: PlatformSettings;
   /** Adresses déjà prises dans toute la base (le chargement par portée n'en voit qu'une partie) : unicité des adresses de quiz et d'espace. */
@@ -108,6 +109,7 @@ export function emptyState(): DbState {
     leadNotes: [],
     publications: [],
     aiGenerations: [],
+    aiCredentials: [],
     auditLogs: [],
     settings: { registrationsOpen: true, announcement: "", planOverrides: {} },
   };

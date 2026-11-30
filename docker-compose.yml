@@ -45,6 +45,10 @@ services:
       LEADORA_FEATURE_ASSISTANT: ${LEADORA_FEATURE_ASSISTANT:-0}
       LEADORA_FEATURE_PUBLICATIONS: ${LEADORA_FEATURE_PUBLICATIONS:-0}
       AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-}
+      # Chiffrement des clés d'API saisies par les clients (Paramètres). Généré par Coolify ; à CONSERVER : le changer rend ces clés illisibles.
+      AI_KEYS_SECRET: ${SERVICE_HEX_64_AIKEYSSECRET}
       # Emails : aucun fournisseur branché pour l'instant (les messages sont écrits dans les journaux, les liens s'affichent à l'écran).
       MAIL_PROVIDER: ${MAIL_PROVIDER:-}
       # Derrière le proxy Traefik de Coolify : IP client lue dans X-Forwarded-For (limitation des tentatives).

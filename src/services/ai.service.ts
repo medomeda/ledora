@@ -5,7 +5,7 @@ import { notFound, quotaExceeded } from "@/server/errors";
 import { newId } from "@/server/ids";
 import { createQuiz, sanitizeConfig } from "@/services/quiz.service";
 import type { BusinessContext } from "@/services/ai/types";
-import type { AiGeneration, AiGenerationType, Business, Quiz, QuizConfig } from "@/types/domain";
+import type { AiCredential, AiGeneration, AiGenerationType, AiVendor, Business, Quiz, QuizConfig } from "@/types/domain";
 
 /** Orchestration IA (quotas, historique, adoption d'une proposition). Le fournisseur est appelé par l'action, hors transaction. */
 
@@ -20,7 +20,7 @@ export interface AiUsage {
 
 export function getUsage(s: Readonly<DbState>, business: Business, now: Date): AiUsage {
   const start = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
-  const used = s.aiGenerations.filter((g) => g.businessId === business.id && g.createdAt >= start && g.status === "success").length;
+  const used = s.aiGenerations.filter((g) => g.businessId === business.id && g.createdAt >= start && g.status === "success" && !g.ownKey).length; // les générations avec la clé personnelle ne comptent pas
   return { used, limit: planDef(s, business.plan).maxMonthlyAiGenerations };
 }
 
@@ -32,9 +32,9 @@ export function assertAiQuota(s: Readonly<DbState>, ctx: Ctx): Business {
   return business;
 }
 
-export function recordGeneration(s: DbState, ctx: Ctx, entry: { type: AiGenerationType; input: Record<string, unknown>; output: unknown; provider: string; model: string; status: "success" | "error" }): AiGeneration {
+export function recordGeneration(s: DbState, ctx: Ctx, entry: { type: AiGenerationType; input: Record<string, unknown>; output: unknown; provider: string; model: string; status: "success" | "error"; ownKey?: boolean }): AiGeneration {
   const business = requireBusiness(s, ctx);
-  const gen: AiGeneration = { id: newId(), businessId: business.id, userId: ctx.userId, createdAt: isoNow(ctx), ...entry };
+  const gen: AiGeneration = { id: newId(), businessId: business.id, userId: ctx.userId, createdAt: isoNow(ctx), ...entry, ownKey: entry.ownKey ?? false };
   s.aiGenerations.push(gen);
   return gen;
 }
@@ -51,4 +51,39 @@ export function adoptGeneration(s: DbState, ctx: Ctx, generationId: string): Qui
   if (!gen || gen.businessId !== business.id || gen.type !== "quiz" || gen.status !== "success") throw notFound("Génération introuvable.");
   const config = sanitizeConfig(gen.output as QuizConfig);
   return createQuiz(s, ctx, { title: config.title, config });
+}
+
+// ---- Clé d'API personnelle ---------------------------------------------------------------------------------------
+
+/** Ce que l'interface a le droit de voir : jamais la clé, seulement de quoi la reconnaître. */
+export interface AiCredentialView { vendor: AiVendor; model: string; keyHint: string; updatedAt: string }
+
+export function getCredentialView(s: Readonly<DbState>, ctx: Ctx): AiCredentialView | null {
+  const business = requireBusiness(s, ctx);
+  const c = s.aiCredentials.find((x) => x.businessId === business.id);
+  return c ? { vendor: c.vendor, model: c.model, keyHint: c.keyHint, updatedAt: c.updatedAt } : null;
+}
+
+/** Le service reçoit la clé DÉJÀ chiffrée (voir lib/ai/secret.ts) : il ne manipule jamais la clé en clair. */
+export function saveCredential(s: DbState, ctx: Ctx, input: { vendor: AiVendor; model: string; keyCipher: string; keyHint: string }): AiCredentialView {
+  const business = requireBusiness(s, ctx);
+  const at = isoNow(ctx);
+  const existing = s.aiCredentials.find((x) => x.businessId === business.id);
+  const next: AiCredential = { businessId: business.id, vendor: input.vendor, model: input.model, keyCipher: input.keyCipher, keyHint: input.keyHint, createdAt: existing?.createdAt ?? at, updatedAt: at };
+  if (existing) Object.assign(existing, next); else s.aiCredentials.push(next);
+  return { vendor: next.vendor, model: next.model, keyHint: next.keyHint, updatedAt: at };
+}
+
+/** Change seulement le modèle, en gardant la clé enregistrée. */
+export function setCredentialModel(s: DbState, ctx: Ctx, model: string): void {
+  const business = requireBusiness(s, ctx);
+  const c = s.aiCredentials.find((x) => x.businessId === business.id);
+  if (!c) throw notFound("Aucune clé enregistrée.");
+  c.model = model;
+  c.updatedAt = isoNow(ctx);
+}
+
+export function removeCredential(s: DbState, ctx: Ctx): void {
+  const business = requireBusiness(s, ctx);
+  s.aiCredentials = s.aiCredentials.filter((x) => x.businessId !== business.id);
 }

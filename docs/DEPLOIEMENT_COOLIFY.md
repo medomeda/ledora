@@ -58,7 +58,9 @@ L'administrateur se connecte sur `https://votre-domaine/login` et arrive directe
 | `LEADORA_DEMO_MODE` | `1` | **Phase de test : actif par défaut** (bandeau, comptes fictifs sur la connexion, page `/guide`, données simulées chargées dans une base vide). Mettre `0` pour la production réelle, puis repartir d'une base vide (section 9). |
 | `LEADORA_SHOWCASE_QUIZ` | *(vide)* | Adresse d'un quiz **publié** proposé par le bouton « Voir un quiz en vrai » de l'accueil (ex. `mon-diagnostic`). Vide : le quiz de démonstration en mode test, sinon le bouton devient « Voir comment ça marche ». |
 | `LEADORA_ALLOW_DEMO_RESET` | `0` | Mode test seulement : `1` active le bouton « Réinitialiser la démonstration » (Administration → Réglages) et la route `POST /api/demo/reset`. |
-| `LEADORA_FEATURE_AI` | `1` | Assistance IA dans la création de quiz (fournisseur simulé : `AI_PROVIDER=mock`). |
+| `LEADORA_FEATURE_AI` | `1` | Assistance IA dans la création de quiz. |
+| `AI_PROVIDER` | `mock` | Modèle de la plateforme (quota inclus dans les offres) : `mock` (simulation) ou `anthropic`, `openai`, `google`, `mistral`, `groq`, `openrouter` (avec `AI_API_KEY`, et `AI_MODEL` facultatif). |
+| `AI_KEYS_SECRET` | *(généré)* | Chiffre les clés d'API que les clients saisissent dans Paramètres. Généré par Coolify ; **ne le changez pas** (les clés enregistrées deviendraient illisibles). |
 | `LEADORA_FEATURE_ASSISTANT` / `_PUBLICATIONS` | `0` | Modules « au chaud ». |
 | `MAIL_PROVIDER` | *(vide)* | Aucun fournisseur d'emails branché : les messages sont écrits dans les journaux et les liens (mot de passe oublié, invitations) s'affichent à l'écran. |
 | `TRUST_PROXY` | `1` | L'adresse IP réelle du visiteur est lue via le proxy de Coolify (limitation des tentatives). |

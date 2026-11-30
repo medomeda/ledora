@@ -6,7 +6,8 @@ import { PageHeader } from "@/components/ui/page-header";
 import { planDef } from "@/lib/constants/plans";
 import { requireUser } from "@/lib/auth/session";
 import { getFeatures } from "@/lib/features";
-import { getUsage } from "@/services/ai.service";
+import { getCredentialView, getUsage } from "@/services/ai.service";
+import { AiSettingsForm } from "@/components/forms/ai-settings-form";
 import { ctxFor } from "@/server/context";
 import "@/server/bootstrap";
 import { read } from "@/server/db/store";
@@ -27,10 +28,10 @@ function Meter({ label, used, limit }: { label: string; used: number; limit: num
 export default async function SettingsPage() {
   const user = await requireUser("/settings");
   const ctx = ctxFor(user.id);
-  const { business, usage, quizzes, subs, plan } = await read({ user: user.id }, (s) => {
+  const { business, usage, quizzes, subs, plan, credential } = await read({ user: user.id }, (s) => {
     const business = getBusiness(s, ctx);
     const start = new Date(ctx.now.getFullYear(), ctx.now.getMonth(), 1).toISOString();
-    return { business, plan: planDef(s, business.plan), usage: getUsage(s, business, ctx.now), quizzes: s.quizzes.filter((q) => q.businessId === business.id && q.status !== "archived").length, subs: s.quizSubmissions.filter((x) => x.businessId === business.id && x.startedAt >= start).length };
+    return { business, credential: getCredentialView(s, ctx), plan: planDef(s, business.plan), usage: getUsage(s, business, ctx.now), quizzes: s.quizzes.filter((q) => q.businessId === business.id && q.status !== "archived").length, subs: s.quizSubmissions.filter((x) => x.businessId === business.id && x.startedAt >= start).length };
   });
   return (
     <div className="max-w-3xl space-y-6">
@@ -54,6 +55,12 @@ export default async function SettingsPage() {
           {getFeatures().ai && <Meter label="Générations IA ce mois-ci" used={usage.used} limit={usage.limit} />}
         </CardBody>
       </Card>
+      {getFeatures().ai && (
+        <Card>
+          <CardHeader><div><CardTitle>Intelligence artificielle</CardTitle><CardDescription>Choisissez le modèle qui rédige vos quiz et reformule vos textes.</CardDescription></div></CardHeader>
+          <CardBody><AiSettingsForm current={credential ? { vendor: credential.vendor, model: credential.model, keyHint: credential.keyHint } : null} usage={usage} /></CardBody>
+        </Card>
+      )}
       <Card>
         <CardHeader><div><CardTitle>Confidentialité et données</CardTitle><CardDescription>Le consentement marketing de chaque prospect est conservé avec sa date et la version de la politique acceptée. Un prospect peut être supprimé depuis sa fiche CRM : ses participations sont alors anonymisées.</CardDescription></div></CardHeader>
       </Card>

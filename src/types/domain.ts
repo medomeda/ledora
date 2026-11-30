@@ -307,6 +307,21 @@ export interface Publication {
 
 export type AiGenerationType = "quiz" | "questions" | "profiles" | "results" | "improve" | "refine";
 
+export type AiVendor = "anthropic" | "openai" | "google" | "mistral" | "openrouter" | "groq";
+
+/** Clé d'API personnelle d'un espace : l'IA utilise alors le modèle choisi par le client, hors quota de l'offre. */
+export interface AiCredential {
+  businessId: string;
+  vendor: AiVendor;
+  model: string;
+  /** Clé chiffrée (voir lib/ai/secret.ts) : jamais en clair. */
+  keyCipher: string;
+  /** Les 4 derniers caractères de la clé, pour l'affichage. */
+  keyHint: string;
+  createdAt: ISODateTime;
+  updatedAt: ISODateTime;
+}
+
 export interface AiGeneration {
   id: string;
   businessId: string;
@@ -317,6 +332,8 @@ export interface AiGeneration {
   provider: string;
   model: string;
   status: "success" | "error";
+  /** Vrai si la génération a utilisé la clé personnelle du client : elle ne compte pas dans le quota de l'offre. */
+  ownKey: boolean;
   createdAt: ISODateTime;
 }
 

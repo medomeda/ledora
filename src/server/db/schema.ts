@@ -212,8 +212,20 @@ export const aiGenerations = pgTable("ai_generations", {
   provider: text("provider").notNull(),
   model: text("model").notNull(),
   status: text("status").notNull(),
+  ownKey: boolean("own_key").notNull().default(false),
   createdAt: ts("created_at").notNull(),
 }, (t) => [index("ai_generations_business_idx").on(t.businessId, t.createdAt)]);
+
+/** Clé d'API personnelle (une par espace), chiffrée : voir lib/ai/secret.ts. */
+export const aiCredentials = pgTable("ai_credentials", {
+  businessId: text("business_id").primaryKey().references(() => businesses.id, { onDelete: "cascade" }),
+  vendor: text("vendor").notNull(),
+  model: text("model").notNull(),
+  keyCipher: text("key_cipher").notNull(),
+  keyHint: text("key_hint").notNull(),
+  createdAt: ts("created_at").notNull(),
+  updatedAt: ts("updated_at").notNull(),
+});
 
 export const auditLogs = pgTable("audit_logs", {
   id: text("id").primaryKey(),

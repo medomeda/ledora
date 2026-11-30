@@ -31,6 +31,7 @@ export const TABLES: TableSpec[] = [
   { key: "leadNotes", table: t.leadNotes, pk: ["id"] },
   { key: "publications", table: t.publications, pk: ["id"] },
   { key: "aiGenerations", table: t.aiGenerations, pk: ["id"] },
+  { key: "aiCredentials", table: t.aiCredentials, pk: ["businessId"] },
   { key: "auditLogs", table: t.auditLogs, pk: ["id"] },
 ];
 

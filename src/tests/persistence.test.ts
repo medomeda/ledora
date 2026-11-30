@@ -12,6 +12,8 @@ import { lastMailTo } from "@/server/mailer";
 import { setMemberAccess, inviteCollaborator } from "@/services/team.service";
 import * as admin from "@/services/admin.service";
 import { isResetTokenValid, register } from "@/services/auth.service";
+import { encryptSecret } from "@/lib/ai/secret";
+import { getCredentialView, saveCredential } from "@/services/ai.service";
 import { listLeads } from "@/services/lead.service";
 import { completeQuiz, startQuiz, trackVisit } from "@/services/public.service";
 import { createQuiz, getQuiz, listQuizzes, publishQuiz } from "@/services/quiz.service";
@@ -184,5 +186,23 @@ describe("persistance PostgreSQL : administration", () => {
     const quizId = await driver.tx({ user: ids.demoUser }, (s) => { const q = createQuiz(s, ctx, { title: "Un autre diagnostic", config: sampleConfig(4) }); publishQuiz(s, ctx, q.id); return q.id; });
     const versions = await driver.read({ user: ids.demoUser }, (s) => s.quizVersions.filter((v) => v.quizId === quizId).length);
     expect(versions).toBe(1);
+  });
+});
+
+describe("persistance PostgreSQL : clé d'API personnelle", () => {
+  it("stocke la clé chiffrée, la relit pour son seul espace et la supprime avec le compte", async () => {
+    const ctx = ctxFor(ids.demoUser);
+    const plain = "sk-ant-api03-CLE-DE-TEST-0123456789";
+    const cipher = encryptSecret(plain);
+    await driver.tx({ user: ids.demoUser }, (s) => saveCredential(s, ctx, { vendor: "anthropic", model: "claude-sonnet-5-5", keyCipher: cipher, keyHint: "6789" }));
+    const mine = await driver.read({ user: ids.demoUser }, (s) => s.aiCredentials);
+    expect(mine).toHaveLength(1);
+    expect(mine[0]!.keyCipher).toBe(cipher);
+    expect(JSON.stringify(mine)).not.toContain("CLE-DE-TEST");
+    expect(await driver.read({ user: ids.demoUser }, (s) => getCredentialView(s, ctx))).toMatchObject({ vendor: "anthropic", keyHint: "6789" });
+    // Un autre espace ne voit jamais cette clé.
+    expect(await driver.read({ user: ids.otherUser }, (s) => s.aiCredentials)).toEqual([]);
+    // La clé n'est pas non plus dans le jeu de données chargé pour l'administration des comptes d'un autre espace.
+    expect(await driver.read({ account: ids.otherUser }, (s) => s.aiCredentials)).toEqual([]);
   });
 });

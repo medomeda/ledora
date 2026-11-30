@@ -41,7 +41,7 @@ async function loadReserved(tx: Tx): Promise<NonNullable<DbState["reserved"]>> {
 async function loadBusinessData(tx: Tx, s: DbState, businessId: string) {
   s.quizzes = await fetch(tx, "quizzes", eq(t.quizzes.businessId, businessId));
   const quizIds = s.quizzes.map((q) => q.id);
-  [s.quizVersions, s.quizVisits, s.quizSubmissions, s.leads, s.tags, s.publications, s.aiGenerations] = await Promise.all([
+  [s.quizVersions, s.quizVisits, s.quizSubmissions, s.leads, s.tags, s.publications, s.aiGenerations, s.aiCredentials] = await Promise.all([
     fetch(tx, "quizVersions", inIds(t.quizVersions.quizId, quizIds)),
     fetch(tx, "quizVisits", inIds(t.quizVisits.quizId, quizIds)),
     fetch(tx, "quizSubmissions", eq(t.quizSubmissions.businessId, businessId)),
@@ -49,6 +49,7 @@ async function loadBusinessData(tx: Tx, s: DbState, businessId: string) {
     fetch(tx, "tags", eq(t.tags.businessId, businessId)),
     fetch(tx, "publications", eq(t.publications.businessId, businessId)),
     fetch(tx, "aiGenerations", eq(t.aiGenerations.businessId, businessId)),
+    fetch(tx, "aiCredentials", eq(t.aiCredentials.businessId, businessId)),
   ]);
   const leadIds = s.leads.map((l) => l.id);
   [s.leadSubmissions, s.leadTags, s.leadNotes] = await Promise.all([

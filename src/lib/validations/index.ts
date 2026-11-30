@@ -229,3 +229,13 @@ export const adminModerateSchema = z.object({ quizId: z.string().min(1), action:
 export const adminSettingsSchema = z.object({ registrationsOpen: z.boolean(), announcement: z.string().trim().max(240, "240 caractères maximum.") });
 export const adminPlanSchema = z.object({ plan: planId, maxActiveQuizzes: quotaField, maxMonthlySubmissions: quotaField, maxMonthlyAiGenerations: quotaField, priceLabel: z.string().trim().min(1, "Le prix affiché est obligatoire.").max(40, "40 caractères maximum.") });
 export const adminResetPlanSchema = z.object({ plan: planId });
+
+// ---- Clé d'API personnelle ------------------------------------------------------------------------------------
+
+const aiModel = z.string().trim().min(1, "Indiquez un modèle.").max(100).regex(/^[\w.:/-]+$/, "Nom de modèle invalide (lettres, chiffres, « . - _ : / »).");
+export const aiCredentialSchema = z.object({
+  vendor: z.enum(["anthropic", "openai", "google", "mistral", "openrouter", "groq"]),
+  model: aiModel,
+  apiKey: z.string().trim().min(10, "Clé trop courte.").max(300, "Clé trop longue.").regex(/^\S+$/, "La clé ne doit pas contenir d'espace."),
+});
+export const aiModelSchema = z.object({ model: aiModel });
