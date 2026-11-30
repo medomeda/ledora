@@ -17,8 +17,7 @@ import type { Business } from "@/types/domain";
 
 type Full = z.input<typeof businessInfoSchema>;
 
-/** `bookingPage` : adresse de la page de rendez-vous Leadora de l'entrepreneur (si elle propose au moins un rendez-vous) ; permet de la proposer en un clic. */
-export function BusinessForm({ business, mode, bookingPage }: { business: Business; mode: "onboarding" | "full"; bookingPage?: string | null }) {
+export function BusinessForm({ business, mode }: { business: Business; mode: "onboarding" | "full" }) {
   const full = mode === "full";
   const { register, handleSubmit, setError, setValue, watch, formState: { errors, isDirty } } = useForm<Full>({
     resolver: zodResolver(full ? businessInfoSchema : onboardingSchema.extend({ whatsapp: businessSchema.shape.whatsapp.optional(), bookingUrl: businessSchema.shape.bookingUrl.optional(), logoUrl: businessSchema.shape.logoUrl })) as Resolver<Full>,
@@ -64,7 +63,6 @@ export function BusinessForm({ business, mode, bookingPage }: { business: Busine
             <Field label="Lien WhatsApp" htmlFor="whatsapp" optional><Input id="whatsapp" placeholder="+33 6 00 00 00 00" {...register("whatsapp")} /></Field>
             <Field label="Lien de réservation" htmlFor="bookingUrl" optional error={errors.bookingUrl?.message} className="sm:col-span-2" hint="Proposé par défaut comme bouton d'action sur vos pages de résultat.">
               <Input id="bookingUrl" placeholder="https://cal.com/vous/decouverte" aria-invalid={!!errors.bookingUrl} {...register("bookingUrl")} />
-              {bookingPage && watch("bookingUrl") !== bookingPage && <Button type="button" variant="link" size="sm" className="mt-1.5 h-auto" onClick={() => setValue("bookingUrl", bookingPage, { shouldDirty: true })}>Utiliser ma page de rendez-vous Leadora</Button>}
             </Field>
           </>
         )}

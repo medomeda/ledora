@@ -289,8 +289,6 @@ export interface LeadDetail {
   businessName: string;
   /** Fuseau de l'entrepreneur, pour afficher les rendez-vous. */
   timezone: string;
-  /** Adresse (relative) de la page publique de rendez-vous, si l'entrepreneur en propose : un seul type → lien direct, sinon la page de choix. */
-  bookingPath: string | null;
 }
 
 export function getLead(s: Readonly<DbState>, ctx: Ctx, leadId: string): LeadDetail {
@@ -364,7 +362,6 @@ export function getLead(s: Readonly<DbState>, ctx: Ctx, leadId: string): LeadDet
     lastProfileName: done[0]?.profileName ?? null,
     businessName: business.name,
     timezone: s.bookingSettings.find((x) => x.businessId === business.id)?.timezone ?? "Africa/Abidjan",
-    bookingPath: (() => { const active = s.appointmentTypes.filter((t) => t.businessId === business.id && t.active); return active.length === 0 ? null : active.length === 1 ? `/rdv/${business.slug}/${active[0]!.slug}` : `/rdv/${business.slug}`; })(),
   };
 }
 

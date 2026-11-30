@@ -49,8 +49,6 @@ service ; 3. écrivent **seulement la différence** (suppressions enfants d'abor
 | `{ user }` | l'espace du propriétaire et tout son contenu (quiz, versions, visites, participations, prospects, tags, notes, IA) |
 | `{ account }` | l'utilisateur, ses identifiants, sessions, jetons et la fiche de son espace (léger : vérifications de session) |
 | `{ slug, session?, email? }` | un quiz public, **cette** session, **ce** prospect, les participations du mois (quota) |
-| `{ booking: slug-d-espace, email? }` | page publique de réservation : l'espace, ses types et disponibilités, les rendez-vous à venir (créneaux pris), le prospect concerné |
-| `{ appointmentToken }` | un seul rendez-vous, retrouvé par le jeton secret de son lien (consultation et annulation par le visiteur) |
 | `{ email }` · `{ token }` · `{ session }` | connexion/inscription · réinitialisation · cookie de session |
 | `"admin"` | toute la plateforme, sauf visites et versions (la suppression d'un compte les retire par cascade SQL) |
 | `"settings"` | réglages de la plateforme (landing, inscriptions) |
@@ -133,12 +131,3 @@ génériques avec code de référence.
 3. Fournisseur d'IA réel dans `services/ai/`.
 4. Stockage de fichiers pour logos et couvertures.
 5. ✅ Tests d'intégration sur PostgreSQL (PGlite) ; à ajouter : tests E2E Playwright.
-
-
-## Rendez-vous (module de réservation)
-
-- **Données** : `appointment_types` (types réservables, `slug` unique par espace), `booking_settings` (une ligne par espace : fuseau, horaires hebdomadaires, jours bloqués, délai de prévenance, horizon), `appointments` (UTC, jeton d'annulation secret). Index unique partiel `(business_id, starts_at) WHERE status <> 'cancelled'` : dernier rempart contre la double réservation (le verrou d'écriture global sérialise déjà les transactions, et le service recalcule les créneaux libres à chaque réservation).
-- **Créneaux** : jamais stockés. `lib/booking/slots.ts` (`computeSlots`) les calcule à partir des horaires (heure locale de l'entrepreneur), des jours bloqués, du délai, de l'horizon et des rendez-vous existants (tous types confondus). `lib/booking/time.ts` convertit les fuseaux avec `Intl` (changements d'heure inclus), sans dépendance.
-- **Public** : `/rdv/<espace>` (types) → `/rdv/<espace>/<type>` (calendrier, créneaux dans le fuseau du visiteur, formulaire) → `POST /api/public/rdv/...` (Zod, limitation de fréquence par IP, créneau revérifié côté serveur) → `/rendez-vous/<jeton>` (confirmation, `.ics`, annulation). Pages en `noindex`.
-- **CRM** : la réservation crée ou retrouve le prospect par e-mail (statut « Nouveau » → « À contacter »), alimente la chronologie de sa fiche et sa température.
-- **E-mails** : `server/booking-mail.ts` (confirmation au visiteur, notification à l'entrepreneur, annulations), simulés tant qu'aucun fournisseur n'est branché ; une panne d'envoi ne fait jamais échouer une réservation enregistrée.

@@ -9,8 +9,6 @@ import { guard } from "@/lib/auth/guard";
 import { ctxFor } from "@/server/context";
 import "@/server/bootstrap";
 import { read } from "@/server/db/store";
-import { siteUrl } from "@/lib/site";
-import { listTypes } from "@/services/booking.service";
 import { getBusiness } from "@/services/business.service";
 
 /**
@@ -19,7 +17,7 @@ import { getBusiness } from "@/services/business.service";
  */
 export default async function BusinessLayout({ children }: { children: ReactNode }) {
   const user = await requireUser("/business");
-  const { business, hasBookingPage } = await guard(() => read({ user: user.id }, (s) => ({ business: getBusiness(s, ctxFor(user.id)), hasBookingPage: listTypes(s, ctxFor(user.id)).some((t) => t.active) })));
+  const business = await guard(() => read({ user: user.id }, (s) => getBusiness(s, ctxFor(user.id))));
   return (
     <div className="max-w-3xl">
       <PageHeader title="Mon Business" description="Votre activité et vos offres. Ces informations personnalisent vos quiz publics et nourrissent les propositions de l'IA." />
@@ -31,7 +29,7 @@ export default async function BusinessLayout({ children }: { children: ReactNode
             content: (
               <Card>
                 <CardHeader><div><CardTitle>Informations de l&apos;activité</CardTitle><CardDescription>Qui vous êtes et comment vous contacter.</CardDescription></div></CardHeader>
-                <CardBody className="sm:p-7"><BusinessForm business={business} mode="full" bookingPage={hasBookingPage ? `${siteUrl()}/rdv/${business.slug}` : null} /></CardBody>
+                <CardBody className="sm:p-7"><BusinessForm business={business} mode="full" /></CardBody>
               </Card>
             ),
           },

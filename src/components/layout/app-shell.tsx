@@ -1,6 +1,6 @@
 "use client";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Bot, CalendarClock, CalendarDays, Gauge, LifeBuoy, LogOut, Menu, Search, Settings, ShieldCheck, Store, Target, Users, X } from "lucide-react";
+import { Bot, CalendarDays, Gauge, LifeBuoy, LogOut, Menu, Search, Settings, ShieldCheck, Store, Target, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
@@ -21,7 +21,6 @@ const NAV: Array<{ href: string; label: string; icon: typeof Gauge; feature?: "p
   { href: "/business", label: "Mon Business", icon: Store },
   { href: "/lead-magnets", label: "Lead Magnets", icon: Target },
   { href: "/crm", label: "CRM", icon: Users },
-  { href: "/appointments", label: "Rendez-vous", icon: CalendarClock },
   { href: "/publications", label: "Publications", icon: CalendarDays, feature: "publications" },
   { href: "/assistant", label: "Assistant IA", icon: Bot, feature: "assistant" },
   { href: "/settings", label: "Paramètres", icon: Settings },

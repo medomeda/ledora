@@ -5,20 +5,6 @@
 
 export const DEFAULT_TIMEZONE = "Africa/Abidjan";
 
-/**
- * Fuseaux proposés dans les listes. Liste fixe (et non `Intl.supportedValuesOf`) : celle du navigateur diffère de celle du serveur,
- * ce qui casserait l'hydratation. Un fuseau détecté ou déjà enregistré est toujours ajouté à la liste par l'appelant.
- */
-export const TIMEZONES = [
-  "Africa/Abidjan", "Africa/Accra", "Africa/Addis_Ababa", "Africa/Algiers", "Africa/Bamako", "Africa/Brazzaville", "Africa/Cairo", "Africa/Casablanca", "Africa/Conakry", "Africa/Dakar",
-  "Africa/Dar_es_Salaam", "Africa/Douala", "Africa/Johannesburg", "Africa/Kinshasa", "Africa/Lagos", "Africa/Libreville", "Africa/Lome", "Africa/Luanda", "Africa/Nairobi", "Africa/Niamey",
-  "Africa/Nouakchott", "Africa/Ouagadougou", "Africa/Tunis",
-  "Europe/Amsterdam", "Europe/Berlin", "Europe/Brussels", "Europe/Lisbon", "Europe/London", "Europe/Madrid", "Europe/Paris", "Europe/Rome", "Europe/Zurich",
-  "America/Chicago", "America/Guadeloupe", "America/Los_Angeles", "America/Martinique", "America/New_York", "America/Port-au-Prince", "America/Sao_Paulo", "America/Toronto",
-  "Asia/Beirut", "Asia/Dubai", "Asia/Istanbul", "Asia/Kolkata", "Asia/Shanghai", "Asia/Singapore", "Asia/Tokyo",
-  "Indian/Antananarivo", "Indian/Mauritius", "Indian/Reunion", "Pacific/Noumea", "Pacific/Tahiti", "UTC",
-];
-
 export function isValidTimezone(tz: string): boolean {
   try { new Intl.DateTimeFormat("fr-FR", { timeZone: tz }); return true; } catch { return false; }
 }
