@@ -9,10 +9,18 @@ import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import type { QuizConfig } from "@/types/domain";
 
-const EXAMPLE = "Je suis coach financier et je souhaite attirer des salariés qui rencontrent des difficultés à gérer leur argent. Je veux un quiz permettant d'identifier leur profil financier et de leur proposer un accompagnement.";
+const ACTIVITY: Record<string, string> = { coaching: "coaching", formation: "formation", conseil: "conseil", entrepreneuriat: "accompagnement d'entrepreneurs", services: "prestation de services", autre: "mon activité" };
+
+/** Exemple de description adapté à l'activité de l'utilisateur (et non un exemple figé d'un autre métier, qui induit en erreur). */
+export function exampleBrief(b: { activityType: string; industry: string; offers: string[] }): string {
+  const activity: string = b.industry.trim() || ACTIVITY[b.activityType] || "mon activité";
+  const offer = b.offers[0] ? `, puis leur proposer « ${b.offers[0]} »` : ", puis leur proposer l'accompagnement adapté";
+  return `Ex. : Mon activité : ${activity.charAt(0).toLowerCase()}${activity.slice(1)}. Je veux attirer [votre cible : qui, avec quel problème ?]. Le quiz doit révéler [ce que vous voulez savoir : leur niveau, leur profil, leurs blocages…]${offer}.`;
+}
 
 /** Formulaire de génération assistée + relecture avant adoption (l'IA propose, l'utilisateur valide). */
-export function AiQuizGenerator({ usage }: { usage: { used: number; limit: number | null } }) {
+export function AiQuizGenerator({ usage, business }: { usage: { used: number; limit: number | null }; business: { activityType: string; industry: string; offers: string[] } }) {
+  const example = exampleBrief(business);
   const [brief, setBrief] = useState("");
   const [target, setTarget] = useState("");
   const [tone, setTone] = useState("chaleureux");
@@ -75,8 +83,8 @@ export function AiQuizGenerator({ usage }: { usage: { used: number; limit: numbe
     <form onSubmit={(e) => { e.preventDefault(); generate(); }} className="space-y-5">
       {error && <Alert tone="error">{error}</Alert>}
       <Field label="Décrivez votre besoin" htmlFor="brief" hint="Qui êtes-vous, qui voulez-vous attirer, et que doit révéler le quiz ?">
-        <Textarea id="brief" rows={5} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={EXAMPLE} />
-        <button type="button" onClick={() => setBrief(EXAMPLE)} className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">Utiliser un exemple</button>
+        <Textarea id="brief" rows={5} value={brief} onChange={(e) => setBrief(e.target.value)} placeholder={example} />
+        <button type="button" onClick={() => setBrief(example.replace(/^Ex\. : /, ""))} className="text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground">Partir de ce modèle (puis remplacez les passages entre crochets)</button>
       </Field>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Cible" htmlFor="target" optional><Input id="target" value={target} onChange={(e) => setTarget(e.target.value)} placeholder="Salariés, indépendants…" /></Field>

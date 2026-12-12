@@ -32,7 +32,7 @@ export default async function AssistantPage() {
 
       <Card>
         <CardHeader><div><CardTitle>Générer un quiz complet</CardTitle><CardDescription>Titre, introduction, questions, scores, profils et recommandations. {business.description ? "Le contexte de votre activité est pris en compte." : "Complétez Mon Business pour des propositions plus pertinentes."}</CardDescription></div></CardHeader>
-        <CardBody><AiQuizGenerator usage={usage} /></CardBody>
+        <CardBody><AiQuizGenerator usage={usage} business={{ activityType: business.activityType, industry: business.industry, offers: business.offers }} /></CardBody>
       </Card>
 
       <div className="grid gap-4 sm:grid-cols-2">

@@ -20,7 +20,7 @@ export default async function NewQuizPage({ searchParams }: { searchParams: Prom
   const user = await requireUser("/lead-magnets/new");
   const sp = await searchParams;
   const ctx = ctxFor(user.id);
-  const usage = await read({ user: user.id }, (s) => getUsage(s, getBusiness(s, ctx), ctx.now));
+  const { usage, business } = await read({ user: user.id }, (s) => { const b = getBusiness(s, ctx); return { usage: getUsage(s, b, ctx.now), business: { activityType: b.activityType, industry: b.industry, offers: b.offers } }; });
   const ai = getFeatures().ai && sp.mode === "ai";
   const tab = (active: boolean) => cn("flex flex-1 items-start gap-3 rounded-xl border p-4 text-left transition-colors", active ? "border-primary bg-card ring-1 ring-primary" : "bg-card/60 hover:bg-card");
   return (
@@ -32,7 +32,7 @@ export default async function NewQuizPage({ searchParams }: { searchParams: Prom
       </div>}
       <Card>
         <CardHeader><div><CardTitle>{ai ? "Décrivez votre besoin" : "Informations de départ"}</CardTitle><CardDescription>{ai ? "L'IA ne publie jamais rien sans votre validation." : "Vous complèterez les questions à l'étape suivante."}</CardDescription></div></CardHeader>
-        <CardBody>{ai ? <AiQuizGenerator usage={usage} /> : <QuizCreateForm />}</CardBody>
+        <CardBody>{ai ? <AiQuizGenerator usage={usage} business={business} /> : <QuizCreateForm />}</CardBody>
       </Card>
     </div>
   );

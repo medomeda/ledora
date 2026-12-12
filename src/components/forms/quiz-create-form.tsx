@@ -17,7 +17,7 @@ export function QuizCreateForm() {
     <form onSubmit={(e) => { e.preventDefault(); setError(null); start(async () => { const r = await createQuizAction({ title, category, description }); if (r && !r.ok) setError({ form: r.error, title: r.fieldErrors?.title }); }); }} className="space-y-5" noValidate>
       {error?.form && !error.title && <Alert tone="error">{error.form}</Alert>}
       <Field label="Titre du quiz" htmlFor="title" error={error?.title} hint="Formulez une question que votre cible se pose : « Quel est votre niveau de… ? »">
-        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!error?.title} placeholder="Quel est votre niveau de maturité financière ?" autoFocus />
+        <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!!error?.title} placeholder="Ex. : Quel est votre niveau en … ? / Quel type de … êtes-vous ?" autoFocus />
       </Field>
       <Field label="Catégorie" htmlFor="category" optional>
         <Select id="category" value={category} onChange={(e) => setCategory(e.target.value)}><option value="">Choisir…</option>{QUIZ_CATEGORIES.map((c) => <option key={c}>{c}</option>)}</Select>

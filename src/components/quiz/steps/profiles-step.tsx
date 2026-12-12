@@ -30,8 +30,10 @@ export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-xl font-semibold">Quels résultats sont possibles ?</h2>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Chaque participant reçoit l&apos;un de ces profils à la fin du quiz. Pour un diagnostic financier, par exemple : « Gestionnaire maîtrisé », « Équilibriste », « Dépendant du découvert ». Trois profils suffisent pour commencer.</p>
+        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Un <strong className="font-medium text-foreground">profil</strong>, c&apos;est le portrait que le participant découvre à la fin du quiz : « voici qui vous êtes, voici ce qu&apos;il vous faut ». Chaque participant reçoit <strong className="font-medium text-foreground">un seul</strong> profil, celui que ses réponses désignent le plus.</p>
       </div>
+
+      <ProfilesExplainer />
 
       {config.profiles.length === 0 ? (
         <Card><EmptyState icon={Plus} title="Aucun profil pour l'instant" description="Ajoutez votre premier profil. Vous le relierez aux réponses à l'étape suivante, puis vous rédigerez son diagnostic à l'étape Résultats." action={<Button onClick={() => add()}><Plus /> Ajouter un profil</Button>} /></Card>
@@ -42,8 +44,8 @@ export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
               <li key={p.id} className="flex items-start gap-3 rounded-xl border bg-card p-3 sm:p-4">
                 <span className="mt-1 flex size-8 shrink-0 items-center justify-center rounded-full text-sm font-semibold text-white" style={{ background: profileColor(p, i) }} aria-hidden>{i + 1}</span>
                 <div className="min-w-0 flex-1 space-y-2">
-                  <Input aria-label={`Nom du profil ${i + 1}`} value={p.name} maxLength={80} placeholder="Nom du profil, par exemple « Gestionnaire maîtrisé »" onChange={(e) => update((c) => void (c.profiles[i]!.name = e.target.value))} className="font-medium" />
-                  <Input aria-label={`Description du profil ${i + 1}`} value={p.description} maxLength={400} placeholder="Une phrase pour le décrire (facultatif)" onChange={(e) => update((c) => void (c.profiles[i]!.description = e.target.value))} />
+                  <Input aria-label={`Nom du profil ${i + 1}`} value={p.name} maxLength={80} placeholder="Nom du profil, par exemple « Débutant motivé »" onChange={(e) => update((c) => void (c.profiles[i]!.name = e.target.value))} className="font-medium" />
+                  <Input aria-label={`Description du profil ${i + 1}`} value={p.description} maxLength={400} placeholder="En une phrase : à qui ressemble ce profil ? (facultatif)" onChange={(e) => update((c) => void (c.profiles[i]!.description = e.target.value))} />
                 </div>
                 <div className="flex shrink-0 flex-col">
                   <Button variant="ghost" size="icon-sm" aria-label={`Monter le profil ${p.name || i + 1}`} disabled={i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></Button>
@@ -76,6 +78,52 @@ export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
             ))}
           </div>
           <p className="text-xs text-muted-foreground">Vous pouvez changer de mode à tout moment : ce que vous avez saisi est conservé.</p>
+        </div>
+      </details>
+    </div>
+  );
+}
+
+const EXAMPLES: Array<{ quiz: string; profiles: string[] }> = [
+  { quiz: "Coach financier : « Où en êtes-vous avec votre argent ? »", profiles: ["Gestionnaire serein", "Équilibriste", "En difficulté"] },
+  { quiz: "Formateur : « Quel est votre niveau en anglais professionnel ? »", profiles: ["Autonome", "Intermédiaire", "Débutant motivé"] },
+  { quiz: "Accompagnement de créateurs : « Êtes-vous prêt à lancer votre entreprise ? »", profiles: ["Prêt à décoller", "En préparation", "Au stade de l'idée"] },
+  { quiz: "Coach de vie : « Quel est votre moteur principal ? »", profiles: ["Le Bâtisseur", "L'Explorateur", "Le Protecteur"] },
+];
+
+/** Comprendre la notion de profil avant d'en créer : le chemin réponses → profil → résultat, des conseils et des exemples. */
+function ProfilesExplainer() {
+  return (
+    <div className="rounded-xl border bg-card">
+      <ol className="grid gap-px overflow-hidden rounded-t-xl bg-border sm:grid-cols-3">
+        {[
+          ["1", "Vous créez 2 à 4 profils", "Les grands types de personnes que vous accompagnez."],
+          ["2", "Chaque réponse désigne un profil", "À l'étape Questions, vous indiquez quel profil chaque réponse révèle."],
+          ["3", "Le participant reçoit le sien", "Avec le diagnostic et le conseil que vous rédigez à l'étape Résultats."],
+        ].map(([n, t, d]) => (
+          <li key={n} className="flex gap-3 bg-card p-4">
+            <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground" aria-hidden>{n}</span>
+            <span><span className="block text-sm font-medium">{t}</span><span className="mt-0.5 block text-xs text-muted-foreground">{d}</span></span>
+          </li>
+        ))}
+      </ol>
+      <details className="group border-t">
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:bg-muted/50">Conseils et exemples pour bien choisir vos profils</summary>
+        <div className="space-y-4 px-4 pb-4 pt-1 text-sm">
+          <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
+            <li><span className="text-foreground">Partez de vos offres</span> : chaque profil doit mener naturellement à l&apos;une d&apos;elles (ou à un niveau d&apos;accompagnement).</li>
+            <li><span className="text-foreground">Des noms valorisants</span>, jamais blessants : « Débutant motivé » plutôt que « Nul en finances ».</li>
+            <li><span className="text-foreground">Des profils bien distincts</span> : si deux profils recevraient le même conseil, fusionnez-les.</li>
+            <li><span className="text-foreground">Classez-les</span> du plus avancé au moins avancé (ou du plus au moins prioritaire) : en cas d&apos;égalité, le premier l&apos;emporte.</li>
+          </ul>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {EXAMPLES.map((e) => (
+              <li key={e.quiz} className="rounded-lg bg-muted/60 p-3">
+                <p className="text-xs text-muted-foreground">{e.quiz}</p>
+                <p className="mt-1 font-medium">{e.profiles.join(" · ")}</p>
+              </li>
+            ))}
+          </ul>
         </div>
       </details>
     </div>
