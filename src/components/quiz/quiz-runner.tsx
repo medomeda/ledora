@@ -57,12 +57,19 @@ async function api<T>(slug: string, body: Record<string, unknown>): Promise<{ ok
   }
 }
 
-export function QuizRunner({ config, brand, slug, mode, plan = "free", previewScreen }: { config: QuizConfig; brand: Brand; slug?: string; mode: "public" | "preview"; plan?: PlanId; previewScreen?: PreviewScreen }) {
+export function QuizRunner({ config, brand, slug, mode, plan = "free", previewScreen, onComplete, prefill }: {
+  config: QuizConfig; brand: Brand; slug?: string; mode: "public" | "preview"; plan?: PlanId; previewScreen?: PreviewScreen;
+  /** Appelé quand le résultat s'affiche (parcours d'accueil : « vous venez de devenir votre premier prospect »). */
+  onComplete?: () => void;
+  /** Coordonnées pré-remplies (le coach qui teste son propre quiz). */
+  prefill?: { firstName: string; lastName?: string; email: string };
+}) {
   const storageKey = mode === "public" && slug ? `leadora:${slug}` : null;
   const [stepRaw, setStep] = useState<Step>("intro");
   const [indexRaw, setIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string[]>>({});
-  const [contact, setContact] = useState<Contact>(EMPTY_CONTACT);
+  const [initialContact] = useState<Contact>(() => (prefill ? { ...EMPTY_CONTACT, firstName: prefill.firstName, lastName: prefill.lastName ?? "", email: prefill.email } : EMPTY_CONTACT));
+  const [contact, setContact] = useState<Contact>(initialContact);
   const [contactSaved, setContactSaved] = useState(false);
   const [resultRaw, setResult] = useState<ResultView | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -99,13 +106,13 @@ export function QuizRunner({ config, brand, slug, mode, plan = "free", previewSc
       const raw = sessionStorage.getItem(`${storageKey}:state`);
       if (raw) {
         const s = JSON.parse(raw) as Saved;
-        setStep(s.step === "loading" ? "capture-after" : s.step); setIndex(s.index); setAnswers(s.answers); setContact(s.contact ?? EMPTY_CONTACT); setContactSaved(s.contactSaved); setResult(s.result);
+        setStep(s.step === "loading" ? "capture-after" : s.step); setIndex(s.index); setAnswers(s.answers); setContact(s.contact ?? initialContact); setContactSaved(s.contactSaved); setResult(s.result);
       }
     } catch { sid ||= newSessionId(); }
     sessionRef.current = sid;
     const p = new URLSearchParams(window.location.search);
     void api(slug!, { type: "visit", sessionId: sid, utm: { source: p.get("utm_source"), medium: p.get("utm_medium"), campaign: p.get("utm_campaign"), referrer: document.referrer || null } });
-  }, [mode, slug, storageKey]);
+  }, [mode, slug, storageKey, initialContact]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   // Sauvegarde de la progression pendant la session (PRD §6.6).
@@ -162,7 +169,7 @@ export function QuizRunner({ config, brand, slug, mode, plan = "free", previewSc
     }
     setStep("loading");
     const r = await api<{ result: ResultView }>(slug!, { type: "complete", sessionId: sessionRef.current, answers, contact: withContact ? contact : null });
-    if (r.ok) { setResult(r.data.result); setStep("result"); return; }
+    if (r.ok) { setResult(r.data.result); setStep("result"); onComplete?.(); return; }
     setError(r.error);
     setFieldErrors(r.fieldErrors ?? {});
     setStep(cap.position === "after" ? "capture-after" : "question");

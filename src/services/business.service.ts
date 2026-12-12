@@ -71,7 +71,7 @@ export function getChecklist(s: Readonly<DbState>, ctx: Ctx): ChecklistItem[] {
   const leads = s.leads.filter((l) => l.businessId === b.id);
   return [
     { id: "business", label: "Renseigner mon activité", done: !!b.onboardingCompletedAt && b.description.trim().length > 0, href: "/business" },
-    { id: "quiz", label: "Créer mon premier quiz", done: quizzes.length > 0, href: "/lead-magnets/new" },
+    { id: "quiz", label: "Créer mon premier quiz", done: quizzes.length > 0, href: "/onboarding/quiz" },
     { id: "publish", label: "Publier un quiz", done: quizzes.some((q) => q.publishedVersionId), href: "/lead-magnets" },
     { id: "lead", label: "Recevoir mon premier prospect", done: leads.length > 0, href: "/crm" },
   ];

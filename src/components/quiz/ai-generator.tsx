@@ -1,4 +1,5 @@
 "use client";
+import { exampleBrief } from "@/lib/quiz/example-brief";
 import { Loader2, RefreshCw, Sparkles, Undo2 } from "lucide-react";
 import { useState, useTransition } from "react";
 import { createQuizFromAiAction, generateQuizAction } from "@/actions/ai";
@@ -9,14 +10,6 @@ import { Field } from "@/components/ui/field";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import type { QuizConfig } from "@/types/domain";
 
-const ACTIVITY: Record<string, string> = { coaching: "coaching", formation: "formation", conseil: "conseil", entrepreneuriat: "accompagnement d'entrepreneurs", services: "prestation de services", autre: "mon activité" };
-
-/** Exemple de description adapté à l'activité de l'utilisateur (et non un exemple figé d'un autre métier, qui induit en erreur). */
-export function exampleBrief(b: { activityType: string; industry: string; offers: string[] }): string {
-  const activity: string = b.industry.trim() || ACTIVITY[b.activityType] || "mon activité";
-  const offer = b.offers[0] ? `, puis leur proposer « ${b.offers[0]} »` : ", puis leur proposer l'accompagnement adapté";
-  return `Ex. : Mon activité : ${activity.charAt(0).toLowerCase()}${activity.slice(1)}. Je veux attirer [votre cible : qui, avec quel problème ?]. Le quiz doit révéler [ce que vous voulez savoir : leur niveau, leur profil, leurs blocages…]${offer}.`;
-}
 
 /** Formulaire de génération assistée + relecture avant adoption (l'IA propose, l'utilisateur valide). */
 export function AiQuizGenerator({ usage, business }: { usage: { used: number; limit: number | null }; business: { activityType: string; industry: string; offers: string[] } }) {

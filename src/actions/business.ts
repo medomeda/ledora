@@ -21,7 +21,8 @@ export async function saveOffersAction(raw: unknown): Promise<ActionResult> {
 
 export async function completeOnboardingAction(raw: unknown): Promise<ActionResult> {
   const res = await authed(onboardingSchema, raw, (input, ctx, _u, db) => db.txv((s) => business.completeOnboarding(s, ctx, input)));
-  if (res.ok) redirect("/dashboard");
+  // Étape suivante du parcours d'accueil : le premier quiz en une minute.
+  if (res.ok) redirect("/onboarding/quiz");
   return res;
 }
 

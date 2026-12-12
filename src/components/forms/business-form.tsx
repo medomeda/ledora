@@ -81,7 +81,7 @@ export function BusinessForm({ business, mode }: { business: Business; mode: "on
       </Field>
 
       <div className="flex flex-wrap items-center gap-3">
-        <Button type="submit" loading={pending} disabled={full && !isDirty} size={full ? "default" : "lg"}>{full ? "Enregistrer" : "Accéder à mon espace"}</Button>
+        <Button type="submit" loading={pending} disabled={full && !isDirty} size={full ? "default" : "lg"}>{full ? "Enregistrer" : "Continuer"}</Button>
         {!full && <Button type="button" variant="ghost" onClick={() => start(async () => void (await skipOnboardingAction()))}>Passer pour l'instant</Button>}
       </div>
     </form>
