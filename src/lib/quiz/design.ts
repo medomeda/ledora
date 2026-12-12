@@ -90,7 +90,14 @@ export function luminance(hex: string): number {
   return 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
 }
 
-export const readableOn = (bg: string) => (luminance(bg) > 0.4 ? "#111827" : "#ffffff");
+/** Rapport de contraste WCAG entre deux couleurs (1 à 21 ; 4,5 minimum pour un texte courant). */
+export function contrastRatio(a: string, b: string): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** Texte lisible sur un fond : le plus contrasté des deux (encre sombre ou blanc), et non un simple seuil de luminosité. */
+export const readableOn = (bg: string) => (contrastRatio(bg, "#111827") >= contrastRatio(bg, "#ffffff") ? "#111827" : "#ffffff");
 
 export interface ResolvedPalette {
   bg: string;
@@ -99,6 +106,8 @@ export interface ResolvedPalette {
   primary: string;
   accent: string;
   onPrimary: string;
+  /** Texte lisible sur la couleur d'accent (bouton d'action du résultat, bouton de départ en image de fond). */
+  onAccent: string;
   dark: boolean;
 }
 
@@ -110,7 +119,7 @@ export function palette(design: QuizDesign): ResolvedPalette {
   const surface = isHex(design.backgroundColor) ? (dark ? `color-mix(in srgb, ${bg} 88%, white)` : "#ffffff") : theme.surface;
   const primary = isHex(design.primaryColor) ? design.primaryColor : theme.primary;
   const accent = isHex(design.accentColor) ? design.accentColor : theme.accent;
-  return { bg, surface, text, primary, accent, onPrimary: readableOn(primary), dark };
+  return { bg, surface, text, primary, accent, onPrimary: readableOn(primary), onAccent: readableOn(accent), dark };
 }
 
 const RADII = { sharp: ["0.125rem", "0.25rem", "0.25rem"], rounded: ["0.5rem", "0.75rem", "1rem"], soft: ["1rem", "1.5rem", "2rem"] } as const;
@@ -131,6 +140,7 @@ export function designStyle(design: QuizDesign): CSSProperties {
     "--primary-hover": `color-mix(in srgb, ${p.primary} 86%, ${p.text})`,
     "--primary-foreground": p.onPrimary,
     "--accent": p.accent,
+    "--accent-foreground": p.onAccent,
     "--accent-soft": `color-mix(in srgb, ${p.accent} 20%, ${p.bg})`,
     "--accent-soft-foreground": p.text,
     "--ring": p.primary,

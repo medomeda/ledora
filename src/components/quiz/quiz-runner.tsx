@@ -267,7 +267,7 @@ export function QuizRunner({ config, brand, slug, mode, plan = "free", previewSc
             {config.description && <p className={cn("mt-3 text-lg", hero ? "text-white/85" : "text-muted-foreground")}>{config.description}</p>}
             {config.introduction && <p className="mt-5 whitespace-pre-line leading-relaxed">{config.introduction}</p>}
             {design.showMeta && <p className={cn("mt-6 flex items-center gap-2 text-sm", hero ? "text-white/80" : "text-muted-foreground", (center || hero) && "justify-center")}><Clock className="size-4" /> Environ {config.estimatedMinutes} minute{config.estimatedMinutes > 1 ? "s" : ""} · {total} question{total > 1 ? "s" : ""}</p>}
-            <button onClick={begin} disabled={busy || total === 0} className={cn("mt-8 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60 sm:w-auto", hero && "bg-accent text-[#111827] hover:brightness-95")}>
+            <button onClick={begin} disabled={busy || total === 0} className={cn("mt-8 inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 text-base font-semibold text-primary-foreground transition-colors hover:bg-primary-hover disabled:opacity-60 sm:w-auto", hero && "bg-accent text-[color:var(--accent-foreground)] hover:bg-accent hover:brightness-95")}>
               {busy && <Loader2 className="size-4 animate-spin" />}{config.startLabel || "Commencer le diagnostic"} <ArrowRight className="size-4" />
             </button>
           </div>
@@ -417,7 +417,10 @@ function ResultPage({ result, center, titleClass }: { result: ResultView; center
         <div><h2 className="font-display text-xl font-semibold">Nos recommandations</h2><ol className="mt-3 space-y-3">{p.recommendations.map((r, i) => <li key={i} className="flex gap-3"><span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{i + 1}</span><span className="leading-relaxed">{r}</span></li>)}</ol></div>
       )}
       {p?.ctaUrl && p.ctaLabel && (
-        <a href={p.ctaUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent px-6 text-base font-semibold text-primary hover:brightness-95 sm:w-auto">{p.ctaLabel} <ExternalLink className="size-4" /></a>
+        // Bouton d'action centré ; texte dans la couleur la plus lisible sur l'accent du thème (blanc ou encre selon le contraste).
+        <div className="flex justify-center pt-2">
+          <a href={p.ctaUrl} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-accent px-8 py-3 text-center text-base font-semibold text-[color:var(--accent-foreground)] shadow-sm transition hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:w-auto">{p.ctaLabel} <ExternalLink className="size-4 shrink-0" /></a>
+        </div>
       )}
     </section>
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { quizConfigSchema } from "@/lib/validations";
-import { DEFAULT_DESIGN, designStyle, fontStack, isHex, luminance, palette, readableOn, resolveDesign, shouldShowPoweredBy, THEMES } from "@/lib/quiz/design";
+import { contrastRatio, DEFAULT_DESIGN, designStyle, fontStack, isHex, luminance, palette, readableOn, resolveDesign, shouldShowPoweredBy, THEMES } from "@/lib/quiz/design";
 import { createQuiz, getPublicQuiz, publishQuiz, saveQuizConfig } from "@/services/quiz.service";
 import { makeWorld, sampleConfig } from "@/tests/helpers";
 
@@ -69,5 +69,22 @@ describe("design du quiz", () => {
     next.design = { themeId: "sombre" };
     saveQuizConfig(w.s, w.ctx, quiz.id, next);
     expect(getPublicQuiz(w.s, quiz.slug)!.config.design?.themeId).toBe("foret");
+  });
+});
+
+describe("lisibilité des boutons sur chaque thème", () => {
+  it("le texte des boutons (couleur principale et accent) atteint le contraste WCAG AA sur tous les thèmes prédéfinis", () => {
+    for (const t of THEMES) {
+      const p = palette(resolveDesign({ themeId: t.id }));
+      expect(contrastRatio(p.primary, p.onPrimary), `${t.id} / principale`).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(p.accent, p.onAccent), `${t.id} / accent`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("choisit le texte le plus contrasté, y compris pour une couleur personnalisée moyenne", () => {
+    expect(readableOn("#19b3a6")).toBe("#111827"); // turquoise : le blanc ne fait que 2,6:1
+    expect(readableOn("#2563eb")).toBe("#ffffff");
+    expect(contrastRatio("#000000", "#ffffff")).toBeCloseTo(21, 0);
+    expect(designStyle(resolveDesign({ themeId: "sombre" }))).toHaveProperty("--accent-foreground", "#111827");
   });
 });
