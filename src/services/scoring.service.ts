@@ -1,4 +1,4 @@
-import type { QuizConfig, QuizProfile, QuizQuestion, SubmissionAnswer } from "@/types/domain";
+import type { QuizConfig, QuizProfile, QuizQuestion, SubmissionAnswer, WheelConfig, WheelDomain } from "@/types/domain";
 
 /**
  * Moteur de scoring (PRD §6.5 C/D, §10.2). Fonctions pures : exécutées côté serveur pour le résultat officiel
@@ -11,6 +11,42 @@ export interface ScoringResult {
   profileId: string | null;
   /** Points cumulés par profil (scoring par profil). */
   profileScores: Record<string, number>;
+  /** Roue par domaines : score de chaque domaine, en pourcentage (0 à 100). */
+  domainScores?: Record<string, number>;
+}
+
+// ---- Roue par domaines --------------------------------------------------------------------------------------------
+
+export const DEFAULT_WHEEL: WheelConfig = { min: 1, max: 10, minLabel: "Pas du tout", maxLabel: "Tout à fait", pick: "weakest", lowThreshold: 40, highThreshold: 70 };
+export const wheelOf = (config: Pick<QuizConfig, "wheel">): WheelConfig => ({ ...DEFAULT_WHEEL, ...(config.wheel ?? {}) });
+
+export type WheelZone = "low" | "neutral" | "high";
+export const zoneOf = (score: number, w: WheelConfig): WheelZone => (score < w.lowThreshold ? "low" : score >= w.highThreshold ? "high" : "neutral");
+
+/** Domaine retenu : le plus faible (ou le plus fort) ; à égalité, le premier de la liste. Les domaines sans question sont ignorés. */
+export function pickDomain(domains: WheelDomain[], scores: Record<string, number>, pick: WheelConfig["pick"]): WheelDomain | null {
+  let best: WheelDomain | null = null;
+  for (const d of domains) {
+    const v = scores[d.id];
+    if (v === undefined) continue;
+    if (!best || (pick === "weakest" ? v < scores[best.id]! : v > scores[best.id]!)) best = d;
+  }
+  return best;
+}
+
+/** Scores par domaine (moyenne des notes, ramenée à un pourcentage de l'échelle). */
+export function domainScoresOf(config: QuizConfig, answers: SubmissionAnswer[]): Record<string, number> {
+  const w = wheelOf(config);
+  const span = Math.max(1, w.max - w.min);
+  const sums: Record<string, { total: number; n: number }> = {};
+  for (const a of answers) {
+    const q = config.questions.find((x) => x.id === a.questionId);
+    if (!q || q.type !== "scale" || !q.domainId || a.value === undefined) continue;
+    const acc = (sums[q.domainId] ??= { total: 0, n: 0 });
+    acc.total += a.scoreAwarded;
+    acc.n++;
+  }
+  return Object.fromEntries(Object.entries(sums).map(([id, { total, n }]) => [id, Math.round(((total / n - w.min) / span) * 100)]));
 }
 
 export type AnswerInput = Record<string, string[]>;
@@ -25,14 +61,16 @@ export class ScoringError extends Error {
 }
 
 /** Score maximal atteignable à une question (réponse unique : la meilleure ; multiple : somme des points positifs). */
-export function questionMaxScore(q: QuizQuestion): number {
+export function questionMaxScore(q: QuizQuestion, wheel: WheelConfig = DEFAULT_WHEEL): number {
+  if (q.type === "scale") return wheel.max;
   const points = q.options.map((o) => o.points);
   if (points.length === 0) return 0;
   return q.type === "multiple" ? points.filter((p) => p > 0).reduce((a, b) => a + b, 0) : Math.max(0, ...points);
 }
 
 export function quizMaxScore(config: QuizConfig): number {
-  return config.questions.reduce((sum, q) => sum + questionMaxScore(q), 0);
+  const w = wheelOf(config);
+  return config.questions.reduce((sum, q) => sum + questionMaxScore(q, w), 0);
 }
 
 /** Départage les profils : points (mode profils) ou plage (mode plages), puis priorité, puis ordre de définition. */
@@ -67,7 +105,22 @@ export function computeResult(config: QuizConfig, input: AnswerInput): ScoringRe
   const profileScores: Record<string, number> = {};
   let totalScore = 0;
 
+  const w = wheelOf(config);
   for (const q of config.questions) {
+    if (q.type === "scale") {
+      // Échelle : une seule valeur, transmise comme texte (« 7 ») ; elle doit être un entier compris dans l'échelle.
+      const raw = (input[q.id] ?? [])[0];
+      if (raw === undefined || raw === "") {
+        if (q.isRequired) throw new ScoringError("Une question obligatoire n'a pas de réponse.", q.id);
+        continue;
+      }
+      const value = Number(raw);
+      if (!Number.isInteger(value) || value < w.min || value > w.max) throw new ScoringError("Note hors de l'échelle.", q.id);
+      const awarded = q.reversed ? w.min + w.max - value : value;
+      totalScore += awarded;
+      answers.push({ questionId: q.id, optionIds: [], scoreAwarded: awarded, value });
+      continue;
+    }
     const selected = [...new Set(input[q.id] ?? [])];
     if (selected.length === 0) {
       if (q.isRequired) throw new ScoringError("Une question obligatoire n'a pas de réponse.", q.id);
@@ -85,6 +138,12 @@ export function computeResult(config: QuizConfig, input: AnswerInput): ScoringRe
     answers.push({ questionId: q.id, optionIds: selected, scoreAwarded: awarded });
   }
 
+  if (config.scoringMode === "wheel") {
+    const domainScores = domainScoresOf(config, answers);
+    const domain = pickDomain(config.domains ?? [], domainScores, w.pick);
+    const profile = domain ? [...config.profiles].filter((p) => p.domainId === domain.id).sort((a, b) => b.priority - a.priority)[0] : undefined;
+    return { answers, totalScore, maxScore: quizMaxScore(config), profileId: profile?.id ?? null, profileScores, domainScores };
+  }
   const profile = pickProfile(config, totalScore, profileScores);
   return { answers, totalScore, maxScore: quizMaxScore(config), profileId: profile?.id ?? null, profileScores };
 }
@@ -141,6 +200,11 @@ export function validateForPublish(config: QuizConfig): PublishIssue[] {
   config.questions.forEach((q, i) => {
     const n = i + 1;
     if (!q.title.trim()) add("questions", `La question ${n} n'a pas d'intitulé.`);
+    if (q.type === "scale") {
+      if (config.scoringMode !== "wheel") add("questions", `La question ${n} est une note sur échelle : elle n'est utilisée qu'avec la roue par domaines (mode de calcul, étape Profils).`);
+      else if (!q.domainId || !(config.domains ?? []).some((d) => d.id === q.domainId)) add("questions", `La question ${n} n'est rattachée à aucun domaine.`);
+      return;
+    }
     if (q.options.length < 2) add("questions", `La question ${n} doit proposer au moins 2 réponses.`);
     if (q.options.some((o) => !o.label.trim())) add("questions", `La question ${n} contient une réponse vide.`);
   });
@@ -153,7 +217,19 @@ export function validateForPublish(config: QuizConfig): PublishIssue[] {
       if (!p.resultContent.trim()) add("result", `Le profil « ${p.name || "sans nom"} » n'a pas de texte de diagnostic.`);
       if (p.ctaUrl.trim() && !/^https?:\/\//i.test(p.ctaUrl.trim())) add("result", `Le lien du bouton d'action du profil « ${p.name || "sans nom"} » doit commencer par http:// ou https://.`);
     });
-    if (config.scoringMode === "profiles") {
+    if (config.scoringMode === "wheel") {
+      const domains = config.domains ?? [];
+      const w = wheelOf(config);
+      if (domains.length < 2) add("profiles", "La roue doit compter au moins 2 domaines (idéalement 4 à 8).");
+      if (domains.some((d) => !d.name.trim())) add("profiles", "Un domaine de la roue n'a pas de nom.");
+      if (!(w.min < w.max)) add("questions", "L'échelle de notes est invalide (le minimum doit être inférieur au maximum).");
+      if (!(w.lowThreshold < w.highThreshold)) add("profiles", "Le seuil « zone faible » doit être inférieur au seuil « zone forte ».");
+      if (config.questions.some((q) => q.type !== "scale")) add("questions", "Avec la roue par domaines, toutes les questions doivent être des notes sur échelle.");
+      for (const d of domains) if (!config.questions.some((q) => q.type === "scale" && q.domainId === d.id)) add("questions", `Aucune question ne mesure le domaine « ${d.name || "sans nom"} ».`);
+      for (const p of config.profiles) if (!p.domainId || !domains.some((d) => d.id === p.domainId)) add("profiles", `Le profil « ${p.name || "sans nom"} » n'est associé à aucun domaine.`);
+      const orphan = domains.filter((d) => !config.profiles.some((p) => p.domainId === d.id));
+      if (orphan.length && !config.result.fallbackContent.trim()) add("result", `Aucun profil pour ${orphan.length > 1 ? "les domaines" : "le domaine"} « ${orphan.map((d) => d.name).join(" », « ")} » : associez-lui un profil ou rédigez un résultat par défaut.`);
+    } else if (config.scoringMode === "profiles") {
       const contributing = new Set(config.questions.flatMap((q) => q.options.flatMap((o) => o.profilePoints.filter((pp) => pp.points > 0).map((pp) => pp.profileId))));
       for (const p of config.profiles) if (!contributing.has(p.id)) add("questions", `Aucune réponse ne rapporte de points au profil « ${p.name || "sans nom"} » : il ne pourra jamais être obtenu.`);
     } else {
@@ -185,9 +261,11 @@ export interface ResultView {
   totalScore: number;
   maxScore: number;
   showScore: boolean;
+  /** Roue par domaines : chaque domaine avec son score (%) et sa zone. */
+  wheel?: Array<{ id: string; name: string; color?: string; score: number; zone: WheelZone }>;
 }
 
-export function buildResultView(config: QuizConfig, result: Pick<ScoringResult, "profileId" | "totalScore" | "maxScore">): ResultView {
+export function buildResultView(config: QuizConfig, result: Pick<ScoringResult, "profileId" | "totalScore" | "maxScore" | "domainScores">): ResultView {
   const profile = config.profiles.find((p) => p.id === result.profileId) ?? null;
   return {
     profile: profile ? { name: profile.name, description: profile.description, strengths: profile.strengths, improvementAreas: profile.improvementAreas, recommendations: profile.recommendations, ctaLabel: profile.ctaLabel, ctaUrl: profile.ctaUrl } : null,
@@ -195,6 +273,9 @@ export function buildResultView(config: QuizConfig, result: Pick<ScoringResult, 
     content: profile ? profile.resultContent : config.result.fallbackContent,
     totalScore: result.totalScore,
     maxScore: result.maxScore,
-    showScore: config.result.showScore && result.maxScore > 0,
+    showScore: config.scoringMode !== "wheel" && config.result.showScore && result.maxScore > 0,
+    ...(config.scoringMode === "wheel" && result.domainScores
+      ? { wheel: (config.domains ?? []).filter((d) => result.domainScores![d.id] !== undefined).map((d) => ({ id: d.id, name: d.name, color: d.color, score: result.domainScores![d.id]!, zone: zoneOf(result.domainScores![d.id]!, wheelOf(config)) })) }
+      : {}),
   };
 }

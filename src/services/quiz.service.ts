@@ -1,6 +1,6 @@
 import { canManageQuiz } from "@/lib/permissions";
 import { planDef } from "@/lib/constants/plans";
-import { blankConfig, newUid } from "@/lib/quiz/factory";
+import { blankConfig, newUid, wheelStarter } from "@/lib/quiz/factory";
 import { slugify, stripHtml } from "@/lib/utils/text";
 import { isoNow, requireBusiness, type Ctx } from "@/server/context";
 import type { DbState } from "@/server/db/store";
@@ -86,11 +86,12 @@ export function getQuiz(s: Readonly<DbState>, ctx: Ctx, quizId: string): Quiz {
 
 // ---- Écriture ---------------------------------------------------------------------------------------------------
 
-export function createQuiz(s: DbState, ctx: Ctx, input: { title: string; category?: string; description?: string; config?: QuizConfig }): Quiz {
+export function createQuiz(s: DbState, ctx: Ctx, input: { title: string; category?: string; description?: string; config?: QuizConfig; kind?: "profiles" | "wheel" }): Quiz {
   const business = requireBusiness(s, ctx);
   assertQuota(s, business);
   const at = isoNow(ctx);
-  const config = input.config ?? blankConfig({ title: input.title, category: input.category, description: input.description });
+  const init = { title: input.title, category: input.category, description: input.description };
+  const config = input.config ?? (input.kind === "wheel" ? wheelStarter(init) : blankConfig(init));
   config.title = stripHtml(input.title || config.title);
   const quiz: Quiz = {
     id: newId(),
@@ -127,6 +128,12 @@ export function sanitizeConfig(config: QuizConfig): QuizConfig {
   clean.capture.consentLabel = t(clean.capture.consentLabel);
   if (!clean.capture.askPhone) clean.capture.phoneRequired = false;
   if (clean.design?.footerText !== undefined) clean.design.footerText = t(clean.design.footerText);
+  // Roue : noms de domaines nettoyés ; une question ou un profil ne peut viser qu'un domaine existant.
+  if (clean.domains) for (const d of clean.domains) d.name = t(d.name);
+  const domainIds = new Set((clean.domains ?? []).map((d) => d.id));
+  for (const q of clean.questions) if (q.domainId && !domainIds.has(q.domainId)) delete q.domainId;
+  for (const p of clean.profiles) if (p.domainId && !domainIds.has(p.domainId)) delete p.domainId;
+  if (clean.wheel) { clean.wheel.minLabel = t(clean.wheel.minLabel); clean.wheel.maxLabel = t(clean.wheel.maxLabel); }
   const profileIds = new Set(clean.profiles.map((p) => p.id));
   for (const q of clean.questions) {
     q.title = t(q.title);

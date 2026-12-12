@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/input";
 import { PROFILE_COLORS, profileColor } from "@/lib/constants/profile-colors";
 import { blankProfile } from "@/lib/quiz/factory";
 import { cn } from "@/lib/utils/cn";
+import { WheelDomainsEditor } from "@/components/quiz/steps/wheel-editors";
+import { Select } from "@/components/ui/input";
+import { DEFAULT_WHEEL } from "@/services/scoring.service";
 import type { QuizConfig } from "@/types/domain";
 
 /** En cas d'égalité, le profil placé le plus haut l'emporte : la priorité découle de l'ordre de la liste. */
@@ -16,6 +19,7 @@ export const normalizePriorities = (c: QuizConfig) => c.profiles.forEach((p, i) 
 /** Étape 2 : quels résultats sont possibles ? Une liste simple de profils ; le détail du diagnostic se rédige à l'étape Résultats. */
 export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
   const ranges = config.scoringMode === "ranges";
+  const wheel = config.scoringMode === "wheel";
 
   const add = (name = "") => {
     const p = blankProfile(name);
@@ -28,12 +32,13 @@ export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-xl font-semibold">Quels résultats sont possibles ?</h2>
-        <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Un <strong className="font-medium text-foreground">profil</strong>, c&apos;est le portrait que le participant découvre à la fin du quiz : « voici qui vous êtes, voici ce qu&apos;il vous faut ». Chaque participant reçoit <strong className="font-medium text-foreground">un seul</strong> profil, celui que ses réponses désignent le plus.</p>
+      {wheel && <WheelDomainsEditor config={config} update={update} />}
+      <div className={wheel ? "border-t pt-6" : undefined}>
+        <h2 className="font-display text-xl font-semibold">{wheel ? "Un profil par domaine" : "Quels résultats sont possibles ?"}</h2>
+        {wheel ? <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Associez un profil à chaque domaine. Le participant reçoit le profil de son domaine {(config.wheel?.pick ?? "weakest") === "weakest" ? "le plus faible (là où votre accompagnement aura le plus d'effet)" : "le plus fort"}, avec sa roue complète.</p> : <p className="mt-1 max-w-2xl text-sm text-muted-foreground">Un <strong className="font-medium text-foreground">profil</strong>, c&apos;est le portrait que le participant découvre à la fin du quiz : « voici qui vous êtes, voici ce qu&apos;il vous faut ». Chaque participant reçoit <strong className="font-medium text-foreground">un seul</strong> profil, celui que ses réponses désignent le plus.</p>}
       </div>
 
-      <ProfilesExplainer />
+      {!wheel && <ProfilesExplainer />}
 
       {config.profiles.length === 0 ? (
         <Card><EmptyState icon={Plus} title="Aucun profil pour l'instant" description="Ajoutez votre premier profil. Vous le relierez aux réponses à l'étape suivante, puis vous rédigerez son diagnostic à l'étape Résultats." action={<Button onClick={() => add()}><Plus /> Ajouter un profil</Button>} /></Card>
@@ -46,6 +51,12 @@ export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
                 <div className="min-w-0 flex-1 space-y-2">
                   <Input aria-label={`Nom du profil ${i + 1}`} value={p.name} maxLength={80} placeholder="Nom du profil, par exemple « Débutant motivé »" onChange={(e) => update((c) => void (c.profiles[i]!.name = e.target.value))} className="font-medium" />
                   <Input aria-label={`Description du profil ${i + 1}`} value={p.description} maxLength={400} placeholder="En une phrase : à qui ressemble ce profil ? (facultatif)" onChange={(e) => update((c) => void (c.profiles[i]!.description = e.target.value))} />
+                  {wheel && (
+                    <Select aria-label={`Domaine du profil ${i + 1}`} value={p.domainId ?? ""} onChange={(e) => update((c) => { const x = c.profiles[i]!; if (e.target.value) x.domainId = e.target.value; else delete x.domainId; })} className={cn("h-9", !p.domainId && "border-destructive")}>
+                      <option value="">Domaine associé…</option>
+                      {(config.domains ?? []).map((d) => <option key={d.id} value={d.id}>{d.name || "Domaine sans nom"}</option>)}
+                    </Select>
+                  )}
                 </div>
                 <div className="flex shrink-0 flex-col">
                   <Button variant="ghost" size="icon-sm" aria-label={`Monter le profil ${p.name || i + 1}`} disabled={i === 0} onClick={() => move(i, i - 1)}><ArrowUp /></Button>
@@ -55,7 +66,7 @@ export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
               </li>
             ))}
           </ol>
-          {!ranges && config.profiles.length > 1 && <p className="text-xs text-muted-foreground">En cas d&apos;égalité, le profil placé le plus haut de la liste l&apos;emporte.</p>}
+          {!ranges && !wheel && config.profiles.length > 1 && <p className="text-xs text-muted-foreground">En cas d&apos;égalité, le profil placé le plus haut de la liste l&apos;emporte.</p>}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {config.profiles.length < 8 ? <Button onClick={() => add()} variant="outline"><Plus /> Ajouter un profil</Button> : <span className="text-sm text-muted-foreground">8 profils maximum.</span>}
             <Button onClick={() => goTo("questions")} disabled={config.profiles.length === 0}>Continuer vers les questions</Button>
@@ -63,16 +74,17 @@ export function ProfilesStep({ config, update, bookingUrl, goTo }: StepProps) {
         </>
       )}
 
-      <details className="rounded-xl border bg-card" open={ranges}>
-        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:bg-muted/50">Mode de calcul {ranges && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent-soft-foreground">Par plage de score</span>}</summary>
+      <details className="rounded-xl border bg-card" open={ranges || wheel}>
+        <summary className="cursor-pointer select-none px-4 py-3 text-sm font-medium hover:bg-muted/50">Mode de calcul {(ranges || wheel) && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-xs text-accent-soft-foreground">{wheel ? "Roue par domaines" : "Par plage de score"}</span>}</summary>
         <div className="space-y-3 border-t p-4">
-          <div className="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Mode de calcul">
+          <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Mode de calcul">
             {([
               ["profiles", "Par profil (recommandé)", "Chaque réponse indique un profil. Le profil le plus souvent indiqué par le participant l'emporte."],
               ["ranges", "Par plage de score", "Chaque réponse rapporte des points. Le total, comparé à des plages que vous définissez, détermine le profil."],
+              ["wheel", "Roue par domaines", "Le participant note des affirmations (curseur). Les notes, regroupées par domaine, dessinent sa roue : zones fortes, neutres, à renforcer."],
             ] as const).map(([id, title, text]) => (
               <label key={id} className={cn("flex cursor-pointer gap-3 rounded-lg border p-3 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring", config.scoringMode === id ? "border-primary bg-primary/[0.04] ring-1 ring-primary" : "hover:bg-muted/50")}>
-                <input type="radio" name="scoring-mode" className="sr-only" checked={config.scoringMode === id} onChange={() => update((c) => void (c.scoringMode = id))} />
+                <input type="radio" name="scoring-mode" className="sr-only" checked={config.scoringMode === id} onChange={() => update((c) => { c.scoringMode = id; if (id === "wheel") { c.wheel ??= { ...DEFAULT_WHEEL }; c.domains ??= []; } })} />
                 <span><span className="block text-sm font-medium">{title}</span><span className="block text-sm text-muted-foreground">{text}</span></span>
               </label>
             ))}

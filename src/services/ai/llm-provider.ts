@@ -252,6 +252,8 @@ function applyCompact(original: QuizConfig, d: LlmCompact): QuizConfig {
     const base = (q.id && oldQuestions.get(q.id)) || null;
     const question: QuizQuestion = base ? structuredClone(base) : blankQuestion(str(q.title, 300));
     question.title = str(q.title, 300);
+    // Note sur échelle (roue) : pas de réponses à choisir ; seule l'affirmation change, son domaine est conservé.
+    if (question.type === "scale") { questions.push(question); continue; }
     const oldOptions = new Map(question.options.map((o) => [o.id, o]));
     const options = (q.answers ?? []).filter((a) => str(a.label, 200)).slice(0, 8).map((a) => {
       const prev = (a.id && oldOptions.get(a.id)) || null;

@@ -1,4 +1,5 @@
 import { canManageLead, canManageTag } from "@/lib/permissions";
+import { wheelOf, zoneOf, type WheelZone } from "@/services/scoring.service";
 import { TAG_COLORS } from "@/lib/constants/labels";
 import { normalizeEmail, stripHtml } from "@/lib/utils/text";
 import { isoNow, requireBusiness, type Ctx } from "@/server/context";
@@ -189,6 +190,8 @@ export interface ParticipationView {
   consentPolicyVersion: string;
   /** Réponses lues avec la configuration figée de la version à laquelle le participant a répondu. */
   answers: Array<{ question: string; choices: string[]; score: number }>;
+  /** Roue par domaines : score (%) et zone de chaque domaine. */
+  wheel?: Array<{ id: string; name: string; color?: string; score: number; zone: WheelZone }>;
 }
 
 export interface LeadDetail {
@@ -233,8 +236,10 @@ export function getLead(s: Readonly<DbState>, ctx: Ctx, leadId: string): LeadDet
         consentPolicyVersion: consent?.consentPolicyVersion ?? "",
         answers: x.answers.map((a) => {
           const question = config?.questions.find((q) => q.id === a.questionId);
+          if (a.value !== undefined) return { question: question?.title ?? "Question supprimée", choices: [`${a.value} / ${config ? wheelOf(config).max : "?"}${question?.reversed ? " (question inversée)" : ""}`], score: a.scoreAwarded };
           return { question: question?.title ?? "Question supprimée", choices: a.optionIds.map((oid) => question?.options.find((o) => o.id === oid)?.label ?? "—"), score: a.scoreAwarded };
         }),
+        ...(config && x.domainScores ? { wheel: (config.domains ?? []).filter((d) => x.domainScores![d.id] !== undefined).map((d) => ({ id: d.id, name: d.name, color: d.color, score: x.domainScores![d.id]!, zone: zoneOf(x.domainScores![d.id]!, wheelOf(config)) })) } : {}),
       };
     });
   const tagIds = s.leadTags.filter((lt) => lt.leadId === lead.id).map((lt) => lt.tagId);

@@ -2,6 +2,7 @@ import { ArrowLeft, Check, Mail, Phone, X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { LeadActions, NotesPanel, StatusSelect, TagsPanel } from "@/components/crm/lead-panels";
+import { WheelChart } from "@/components/quiz/wheel-chart";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardHeader, CardTitle } from "@/components/ui/card";
 import { guard } from "@/lib/auth/guard";
@@ -78,9 +79,10 @@ function ParticipationCard({ p }: { p: ParticipationView }) {
           {p.objective && <p className="mt-0.5 text-sm text-muted-foreground">Objectif : {p.objective}</p>}
           <p className="mt-0.5 text-xs text-muted-foreground">{p.completedAt ? fmtDateTime(p.completedAt) : `Commencé le ${fmtDateTime(p.startedAt)} — non terminé`}{p.versionNumber ? ` · version ${p.versionNumber} du quiz` : ""}</p>
         </div>
-        {p.status === "completed" ? <div className="text-right"><p className="font-display text-xl font-semibold tabular-nums">{p.totalScore}<span className="text-sm text-muted-foreground">/{p.maxScore}</span></p>{p.profileName && <Badge tone="info">{p.profileName}</Badge>}</div> : <Badge>Incomplète</Badge>}
+        {p.status === "completed" && p.wheel ? <div className="text-right">{p.profileName ? <Badge tone="info">{p.profileName}</Badge> : <span className="text-sm text-muted-foreground">Roue complétée</span>}</div> : p.status === "completed" ? <div className="text-right"><p className="font-display text-xl font-semibold tabular-nums">{p.totalScore}<span className="text-sm text-muted-foreground">/{p.maxScore}</span></p>{p.profileName && <Badge tone="info">{p.profileName}</Badge>}</div> : <Badge>Incomplète</Badge>}
       </CardHeader>
       <CardBody className="space-y-4">
+        {p.wheel && p.wheel.length > 0 && <div className="rounded-lg border p-4"><p className="mb-3 text-sm font-medium">Sa roue</p><WheelChart points={p.wheel} compact /></div>}
         <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
           <div><dt className="text-xs text-muted-foreground">Source</dt><dd>{SOURCE_LABELS[p.source as TrafficSource] ?? p.source}</dd></div>
           <div><dt className="text-xs text-muted-foreground">UTM</dt><dd className="truncate">{[p.utmSource, p.utmMedium, p.utmCampaign].filter(Boolean).join(" / ") || "—"}</dd></div>

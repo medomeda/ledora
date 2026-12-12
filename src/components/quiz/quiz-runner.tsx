@@ -6,7 +6,8 @@ import { LogoMark } from "@/components/layout/brand";
 import { Alert } from "@/components/ui/feedback";
 import { cn } from "@/lib/utils/cn";
 import { designStyle, LOGO_PX, resolveDesign, shouldShowPoweredBy, TITLE_CLASS } from "@/lib/quiz/design";
-import { buildResultView, computeResult, quizMaxScore, ScoringError, type ResultView } from "@/services/scoring.service";
+import { WheelChart } from "@/components/quiz/wheel-chart";
+import { buildResultView, computeResult, quizMaxScore, ScoringError, wheelOf, type ResultView } from "@/services/scoring.service";
 import type { PlanId, QuizConfig } from "@/types/domain";
 
 /**
@@ -71,7 +72,10 @@ export function QuizRunner({ config, brand, slug, mode, plan = "free", previewSc
   const screen = mode === "preview" ? previewScreen : undefined;
   const sampleResult = useMemo(() => {
     const max = quizMaxScore(config);
-    return buildResultView(config, { profileId: config.profiles[0]?.id ?? null, totalScore: Math.round(max * 0.72), maxScore: max });
+    // Roue : scores d'exemple variés pour que l'aperçu montre des zones fortes, neutres et faibles.
+    const sample = [32, 78, 55, 64, 21, 86, 47, 70];
+    const domainScores = config.scoringMode === "wheel" ? Object.fromEntries((config.domains ?? []).map((d, i) => [d.id, sample[i % sample.length]!])) : undefined;
+    return buildResultView(config, { profileId: config.profiles[0]?.id ?? null, totalScore: Math.round(max * 0.72), maxScore: max, domainScores });
   }, [config]);
   const step: Step = screen ? (screen === "capture" ? (config.capture.position === "before" ? "capture-before" : "capture-after") : screen) : stepRaw;
   const index = screen ? 0 : indexRaw;
@@ -196,7 +200,7 @@ export function QuizRunner({ config, brand, slug, mode, plan = "free", previewSc
 
   const next = () => {
     if (!q) return;
-    if (q.isRequired && (answers[q.id] ?? []).length === 0) return setError("Choisissez une réponse pour continuer.");
+    if (q.isRequired && (answers[q.id] ?? []).length === 0) return setError(q.type === "scale" ? "Donnez une note pour continuer." : "Choisissez une réponse pour continuer.");
     setError(null);
     if (index < questions.length - 1) return setIndex(index + 1);
     if (cap.position === "after") return setStep("capture-after");
@@ -295,7 +299,8 @@ export function QuizRunner({ config, brand, slug, mode, plan = "free", previewSc
             <legend className={cn("font-display text-2xl font-semibold leading-snug sm:text-3xl", center && "w-full text-center")}>{q.title}</legend>
             {q.description && <p className={cn("mt-2 text-muted-foreground", center && "text-center")}>{q.description}</p>}
             {q.type === "multiple" && <p className={cn("mt-2 text-sm text-muted-foreground", center && "text-center")}>Plusieurs réponses possibles.</p>}
-            <div className="mt-6 space-y-3">
+            {q.type === "scale" && <ScaleInput key={q.id} config={config} value={answers[q.id]?.[0]} onChange={(v) => { setError(null); setAnswers((a) => ({ ...a, [q.id]: [String(v)] })); }} />}
+            {q.type !== "scale" && <div className="mt-6 space-y-3">
               {q.options.map((o) => {
                 const checked = (answers[q.id] ?? []).includes(o.id);
                 return (
@@ -306,7 +311,7 @@ export function QuizRunner({ config, brand, slug, mode, plan = "free", previewSc
                   </label>
                 );
               })}
-            </div>
+            </div>}
           </fieldset>
           <div className="mt-8 flex items-center justify-between gap-3">
             <button onClick={back} className="inline-flex h-12 items-center gap-2 rounded-xl px-4 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowLeft className="size-4" /> Précédent</button>
@@ -382,6 +387,12 @@ function ResultPage({ result, center, titleClass }: { result: ResultView; center
         <h1 className={cn("font-display font-semibold leading-tight", titleClass)}>{result.title}</h1>
         {p?.description && <p className="mt-2 text-lg text-muted-foreground">{p.description}</p>}
       </div>
+      {result.wheel && result.wheel.length > 0 && (
+        <div className="rounded-2xl border bg-card p-5">
+          <h2 className="mb-4 font-display text-lg font-semibold">Votre roue</h2>
+          <WheelChart points={result.wheel} />
+        </div>
+      )}
       {result.showScore && (
         <div className="rounded-2xl border bg-card p-5">
           <div className="flex items-end justify-between"><span className="text-sm text-muted-foreground">Votre score</span><span className="font-display text-3xl font-semibold tabular-nums">{result.totalScore}<span className="text-lg text-muted-foreground"> / {result.maxScore}</span></span></div>
@@ -410,6 +421,38 @@ function ListBlock({ title, items, tone }: { title: string; items: string[]; ton
     <div className={cn("rounded-2xl p-5", tone === "success" ? "bg-success-soft text-success-soft-foreground" : "bg-accent-soft text-accent-soft-foreground")}>
       <h2 className="font-display text-base font-semibold">{title}</h2>
       <ul className="mt-2 space-y-1.5 text-sm">{items.map((i, k) => <li key={k} className="flex gap-2"><span aria-hidden>•</span><span>{i}</span></li>)}</ul>
+    </div>
+  );
+}
+
+/**
+ * Note sur une échelle (roue par domaines). Jusqu'à 6 valeurs : des pastilles à toucher ; au-delà : un curseur avec la note
+ * affichée en grand. Tant que le participant n'a rien choisi, aucune note n'est enregistrée (pas de valeur par défaut cachée).
+ */
+function ScaleInput({ config, value, onChange }: { config: QuizConfig; value: string | undefined; onChange: (v: number) => void }) {
+  const w = wheelOf(config);
+  const steps = Array.from({ length: w.max - w.min + 1 }, (_, i) => w.min + i);
+  const current = value === undefined ? null : Number(value);
+  const labels = <div className="mt-2 flex justify-between gap-4 text-sm text-muted-foreground"><span>{w.minLabel}</span><span className="text-right">{w.maxLabel}</span></div>;
+  if (steps.length <= 6) {
+    return (
+      <div className="mt-6">
+        <div className="flex gap-2" role="radiogroup" aria-label="Votre note">
+          {steps.map((s) => <button key={s} type="button" role="radio" aria-checked={current === s} onClick={() => onChange(s)} className={cn("h-14 flex-1 rounded-xl border text-lg font-semibold transition-colors", current === s ? "border-primary bg-primary text-primary-foreground" : "bg-card hover:border-primary/50")}>{s}</button>)}
+        </div>
+        {labels}
+      </div>
+    );
+  }
+  const mid = Math.round((w.min + w.max) / 2);
+  return (
+    <div className="mt-6">
+      <p className="mb-3 text-center font-display text-4xl font-semibold tabular-nums" aria-live="polite">{current ?? "—"}<span className="text-lg text-muted-foreground"> / {w.max}</span></p>
+      <input type="range" min={w.min} max={w.max} step={1} value={current ?? mid} aria-label="Votre note" aria-valuetext={current === null ? "Pas encore de note" : `${current} sur ${w.max}`} onChange={(e) => onChange(Number(e.target.value))} onClick={(e) => onChange(Number((e.target as HTMLInputElement).value))} className={cn("h-3 w-full cursor-pointer accent-[var(--primary)]", current === null && "opacity-60")} />
+      {/* Chiffres cliquables (souris, tactile) ; le clavier passe par le curseur, d'où leur retrait de l'ordre de tabulation. */}
+      <div className="mt-1 flex justify-between text-xs tabular-nums text-muted-foreground" aria-hidden>{steps.map((s) => <button key={s} type="button" tabIndex={-1} data-note={s} onClick={() => onChange(s)} className={cn("flex size-7 items-center justify-center rounded-md hover:bg-muted hover:text-foreground", current === s && "font-semibold text-foreground")}>{s}</button>)}</div>
+      {labels}
+      {current === null && <p className="mt-3 text-center text-sm text-muted-foreground">Glissez le curseur ou touchez un chiffre pour donner votre note.</p>}
     </div>
   );
 }

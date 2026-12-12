@@ -10,6 +10,7 @@ import { Input, Select, Switch, Textarea } from "@/components/ui/input";
 import { blankOption, blankQuestion, newUid } from "@/lib/quiz/factory";
 import { cn } from "@/lib/utils/cn";
 import { profileColor } from "@/lib/constants/profile-colors";
+import { WheelQuestions } from "@/components/quiz/steps/wheel-editors";
 import type { QuizOption } from "@/types/domain";
 
 
@@ -30,6 +31,8 @@ export function QuestionsStep({ config, update, goTo }: StepProps) {
   const showGlobal = config.scoringMode === "ranges" || config.result.showScore;
   const profiles = config.profiles;
   const ranges = config.scoringMode === "ranges";
+
+  if (config.scoringMode === "wheel") return <WheelQuestions config={config} update={update} goTo={goTo} />;
 
   const addQuestion = () => {
     const q = blankQuestion();

@@ -60,7 +60,8 @@ export type ActivityType = "coaching" | "formation" | "conseil" | "entrepreneuri
 
 export type QuizStatus = "draft" | "published" | "archived";
 export type CapturePosition = "before" | "after";
-export type QuestionType = "single" | "multiple";
+/** « scale » : le participant donne une note sur une échelle (curseur), utilisée par la roue par domaines. */
+export type QuestionType = "single" | "multiple" | "scale";
 export type LeadMagnetType = "quiz" | "form" | "pdf";
 
 export interface ScoreRule {
@@ -87,6 +88,10 @@ export interface QuizQuestion {
   type: QuestionType;
   isRequired: boolean;
   options: QuizOption[];
+  /** Question à échelle (roue) : domaine mesuré. */
+  domainId?: string;
+  /** Question à échelle formulée « à l'envers » (une note haute signale une faiblesse) : la note est inversée dans le calcul. */
+  reversed?: boolean;
 }
 
 export interface QuizProfile {
@@ -108,9 +113,31 @@ export interface QuizProfile {
   autoTags: string[];
   /** Plage de score global (mode « plages ») ; null si le profil n'en a pas. */
   scoreRange: { min: number; max: number } | null;
+  /** Roue par domaines : le domaine dont ce profil est le résultat. */
+  domainId?: string;
 }
 
-export type ScoringMode = "profiles" | "ranges";
+/** « wheel » : roue par domaines (notes sur une échelle, regroupées par domaine ; le profil suit le domaine le plus faible ou le plus fort). */
+export type ScoringMode = "profiles" | "ranges" | "wheel";
+
+/** Domaine (ou « zone ») de la roue : finances, santé, relations… */
+export interface WheelDomain {
+  id: string;
+  name: string;
+  color?: string;
+}
+
+/** Réglages de la roue. Les seuils sont des pourcentages : sous `lowThreshold` = zone faible, à partir de `highThreshold` = zone forte. */
+export interface WheelConfig {
+  min: number;
+  max: number;
+  minLabel: string;
+  maxLabel: string;
+  /** Le profil attribué est celui du domaine le plus faible (priorité d'accompagnement) ou le plus fort. */
+  pick: "weakest" | "strongest";
+  lowThreshold: number;
+  highThreshold: number;
+}
 
 export interface CaptureConfig {
   position: CapturePosition;
@@ -168,6 +195,9 @@ export interface QuizConfig {
     fallbackContent: string;
   };
   startLabel: string;
+  /** Roue par domaines (mode « wheel ») : les domaines mesurés et les réglages de l'échelle. */
+  domains?: WheelDomain[];
+  wheel?: WheelConfig;
 }
 
 export interface Quiz {
@@ -214,6 +244,8 @@ export interface SubmissionAnswer {
   questionId: string;
   optionIds: string[];
   scoreAwarded: number;
+  /** Question à échelle : la note donnée par le participant (avant inversion éventuelle). */
+  value?: number;
 }
 
 export interface QuizSubmission {
@@ -230,6 +262,8 @@ export interface QuizSubmission {
   profileId: string | null;
   /** Instantané du résultat, pour que l'historique ne change jamais. */
   profileName: string | null;
+  /** Roue par domaines : score de chaque domaine en pourcentage (0 à 100) ; null pour les autres quiz. */
+  domainScores: Record<string, number> | null;
   source: TrafficSource;
   utmSource: string | null;
   utmMedium: string | null;

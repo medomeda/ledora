@@ -133,6 +133,7 @@ export const quizSubmissions = pgTable("quiz_submissions", {
   maxScore: integer("max_score").notNull().default(0),
   profileId: text("profile_id"),
   profileName: text("profile_name"),
+  domainScores: jsonb("domain_scores").$type<Record<string, number>>(),
   source: text("source").notNull(),
   utmSource: text("utm_source"),
   utmMedium: text("utm_medium"),

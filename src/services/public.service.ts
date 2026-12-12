@@ -70,6 +70,7 @@ export function startQuiz(s: DbState, slug: string, sessionId: string, utm: Utm,
     maxScore: 0,
     profileId: null,
     profileName: null,
+    domainScores: null,
     source: classifySource(utm.source, utm.referrer),
     utmSource: clip(utm.source),
     utmMedium: clip(utm.medium),
@@ -146,6 +147,7 @@ export function completeQuiz(s: DbState, slug: string, sessionId: string, answer
     sub.maxScore = scoring.maxScore;
     sub.profileId = scoring.profileId;
     sub.profileName = profile?.name ?? null;
+    sub.domainScores = scoring.domainScores ?? null;
     sub.completedAt = now.toISOString();
     const lead = sub.leadId ? s.leads.find((l) => l.id === sub!.leadId) : undefined;
     if (lead && profile) {
@@ -154,5 +156,5 @@ export function completeQuiz(s: DbState, slug: string, sessionId: string, answer
       lead.lastInteractionAt = sub.completedAt;
     }
   }
-  return { result: buildResultView(config, { profileId: sub.profileId, totalScore: sub.totalScore, maxScore: sub.maxScore }) };
+  return { result: buildResultView(config, { profileId: sub.profileId, totalScore: sub.totalScore, maxScore: sub.maxScore, domainScores: sub.domainScores ?? undefined }) };
 }

@@ -72,9 +72,11 @@ export const quizQuestionSchema = z.object({
   id,
   title: text(300),
   description: text(500),
-  type: z.enum(["single", "multiple"]),
+  type: z.enum(["single", "multiple", "scale"]),
   isRequired: z.boolean(),
   options: z.array(quizOptionSchema).max(12, "12 réponses maximum par question."),
+  domainId: id.optional(),
+  reversed: z.boolean().optional(),
 });
 
 const list = z.array(text(400)).max(10);
@@ -94,6 +96,7 @@ export const quizProfileSchema = z.object({
   priority: z.number().int().min(0).max(100),
   autoTags: z.array(text(40)).max(5),
   scoreRange: z.object({ min: z.number().int().min(0).max(10000), max: z.number().int().min(0).max(10000) }).nullable(),
+  domainId: id.optional(),
 });
 
 export const captureSchema = z.object({
@@ -142,14 +145,16 @@ export const quizConfigSchema = z.object({
   coverImage: z.string().max(600_000).nullable(),
   estimatedMinutes: z.number().int().min(1).max(60),
   questions: z.array(quizQuestionSchema).max(30, "30 questions maximum."),
-  scoringMode: z.enum(["profiles", "ranges"]),
+  scoringMode: z.enum(["profiles", "ranges", "wheel"]),
+  domains: z.array(z.object({ id, name: text(60), color: z.string().regex(/^#[0-9a-fA-F]{6}$/).optional() })).max(12, "12 domaines maximum.").optional(),
+  wheel: z.object({ min: z.number().int().min(0).max(1), max: z.number().int().min(3).max(10), minLabel: text(40), maxLabel: text(40), pick: z.enum(["weakest", "strongest"]), lowThreshold: z.number().int().min(0).max(100), highThreshold: z.number().int().min(0).max(100) }).optional(),
   profiles: z.array(quizProfileSchema).max(8, "8 profils maximum."),
   capture: captureSchema,
   result: z.object({ showScore: z.boolean(), fallbackTitle: text(160), fallbackContent: text(1500) }),
   startLabel: text(60),
 });
 
-export const createQuizSchema = z.object({ title: required(120, "Donnez un titre à votre quiz."), category: text(60), description: text(500) });
+export const createQuizSchema = z.object({ title: required(120, "Donnez un titre à votre quiz."), category: text(60), description: text(500), kind: z.enum(["profiles", "wheel"]).optional() });
 export const quizIdSchema = z.object({ quizId: id });
 export const saveQuizSchema = z.object({ quizId: id, config: quizConfigSchema });
 
