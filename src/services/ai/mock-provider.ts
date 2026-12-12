@@ -1,7 +1,8 @@
 import { blankConfig, blankOption, blankProfile, blankQuestion, estimateMinutes } from "@/lib/quiz/factory";
 import type { QuizConfig } from "@/types/domain";
 import { REFINE_EXAMPLES } from "@/lib/constants/ai-examples";
-import type { AiProvider, BusinessContext, GenerateQuizInput, ImproveInput, RefineInput, RefineResult, Tone } from "@/services/ai/types";
+import { parseQuizText } from "@/lib/quiz/import-parser";
+import { AiProviderError, type AiProvider, type BusinessContext, type GenerateQuizInput, type ImportedQuiz, type ImportInput, type ImproveInput, type RefineInput, type RefineResult, type Tone } from "@/services/ai/types";
 
 /**
  * Fournisseur SIMULÉ : génération déterministe à partir de banques de questions par thème. Il tient lieu de modèle de
@@ -170,6 +171,17 @@ export class MockAiProvider implements AiProvider {
 
   async refineQuiz(input: RefineInput): Promise<RefineResult> {
     return refineByRules(input);
+  }
+
+  /** Simulation : lecture par règles (numérotation, puces, « Profil A : … », rubriques à noter). */
+  async importQuiz(input: ImportInput): Promise<ImportedQuiz> {
+    try {
+      const r = parseQuizText(input.text);
+      for (const p of r.config.profiles) { p.ctaUrl ||= input.business.bookingUrl; }
+      return r;
+    } catch (err) {
+      throw new AiProviderError((err as Error).message);
+    }
   }
 
   async improve(input: ImproveInput): Promise<string[]> {

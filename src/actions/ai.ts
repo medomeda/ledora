@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { getFeatures } from "@/lib/features";
 import { authed, type ActionResult } from "@/actions/_shared";
 import "@/server/bootstrap";
-import { aiAdoptSchema, aiCreateFromConfigSchema, aiGenerateQuizSchema, aiImproveSchema, aiRefineSchema } from "@/lib/validations";
+import { aiAdoptSchema, aiCreateFromConfigSchema, aiImportSchema, aiGenerateQuizSchema, aiImproveSchema, aiRefineSchema } from "@/lib/validations";
 import { AppError } from "@/server/errors";
 import { resolveAi } from "@/server/ai-resolver";
 import { AiProviderError } from "@/services/ai/types";
@@ -68,4 +68,16 @@ export async function createQuizFromAiAction(raw: unknown): Promise<ActionResult
   const res = await authed(aiCreateFromConfigSchema, raw, (input, ctx, _u, db) => db.tx((s) => { const config = sanitizeConfig(input.config as QuizConfig); return createQuiz(s, ctx, { title: config.title, config }).id; }));
   if (res.ok) redirect(`/lead-magnets/${res.data}`);
   return res as ActionResult;
+}
+
+/** Import d'un quiz existant collé en texte : l'IA (ou, sans modèle réel, la lecture par règles) en fait une PROPOSITION de brouillon. Rien n'est enregistré. */
+export async function importQuizAction(raw: unknown): Promise<ActionResult<{ config: QuizConfig; warnings: string[] }>> {
+  if (!getFeatures().ai) return { ok: false, error: "L'assistance IA est désactivée." };
+  return authed(aiImportSchema, raw, async (input, ctx, _u, db) => {
+    const { provider, business, ownKey } = await resolveAi(db, ctx);
+    const out = await guarded(() => provider.importQuiz({ text: input.text, business: ai.businessContext(business) }));
+    const config = sanitizeConfig(out.config);
+    await db.tx((s) => ai.recordGeneration(s, ctx, { type: "import", input: { length: input.text.length }, output: { questions: config.questions.length }, provider: provider.name, model: provider.model, status: "success", ownKey }));
+    return { config, warnings: out.warnings };
+  });
 }

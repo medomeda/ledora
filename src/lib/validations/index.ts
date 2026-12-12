@@ -215,6 +215,7 @@ export const aiGenerateQuizSchema = z.object({
 });
 export const aiImproveSchema = z.object({ kind: z.enum(["title", "introduction", "question", "answer", "result", "cta"]), text: required(2000, "Saisissez le texte à améliorer."), instruction: text(300).optional().default("") });
 export const aiRefineSchema = z.object({ config: quizConfigSchema, instruction: required(300, "Décrivez le changement souhaité.") });
+export const aiImportSchema = z.object({ text: z.string().trim().min(20, "Collez le texte de votre quiz (au moins une question et ses réponses).").max(20_000, "Texte trop long : 20 000 caractères maximum.") });
 export const aiCreateFromConfigSchema = z.object({ config: quizConfigSchema });
 export const aiAdoptSchema = z.object({ generationId: id });
 

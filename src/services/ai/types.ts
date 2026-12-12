@@ -50,12 +50,26 @@ export interface RefineResult {
   hint?: string;
 }
 
+export interface ImportInput {
+  /** Quiz existant collé tel quel (Word, Google Forms, PDF copié…). */
+  text: string;
+  business: BusinessContext;
+}
+
+export interface ImportedQuiz {
+  config: QuizConfig;
+  /** Ce que l'utilisateur doit vérifier ou compléter. */
+  warnings: string[];
+}
+
 export interface AiProvider {
   readonly name: string;
   readonly model: string;
   generateQuiz(input: GenerateQuizInput): Promise<QuizConfig>;
   improve(input: ImproveInput): Promise<string[]>;
   refineQuiz(input: RefineInput): Promise<RefineResult>;
+  /** Structure un quiz existant collé en texte, sans en inventer le contenu. */
+  importQuiz(input: ImportInput): Promise<ImportedQuiz>;
 }
 
 /** Erreur du fournisseur (indisponible, limite atteinte…) : message affichable tel quel. */

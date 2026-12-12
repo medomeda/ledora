@@ -339,7 +339,7 @@ export interface Publication {
   updatedAt: ISODateTime;
 }
 
-export type AiGenerationType = "quiz" | "questions" | "profiles" | "results" | "improve" | "refine";
+export type AiGenerationType = "quiz" | "questions" | "profiles" | "results" | "improve" | "refine" | "import";
 
 export type AiVendor = "anthropic" | "openai" | "google" | "mistral" | "openrouter" | "groq";
 

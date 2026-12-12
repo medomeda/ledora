@@ -1,6 +1,6 @@
-import { blankConfig, blankOption, blankProfile, blankQuestion, estimateMinutes, newUid } from "@/lib/quiz/factory";
+import { blankConfig, blankDomain, blankOption, blankProfile, blankQuestion, blankScaleQuestion, estimateMinutes, newUid } from "@/lib/quiz/factory";
 import { vendorInfo } from "@/services/ai/vendors";
-import { AiProviderError, type AiProvider, type GenerateQuizInput, type ImproveInput, type ImproveKind, type RefineInput, type RefineResult, type Tone } from "@/services/ai/types";
+import { AiProviderError, type AiProvider, type GenerateQuizInput, type ImportedQuiz, type ImportInput, type ImproveInput, type ImproveKind, type RefineInput, type RefineResult, type Tone } from "@/services/ai/types";
 import type { AiVendor, QuizConfig, QuizProfile, QuizQuestion } from "@/types/domain";
 
 /**
@@ -128,6 +128,22 @@ Format JSON : {"variants":["…","…","…"]}`,
     return variants.slice(0, 3);
   }
 
+  async importQuiz(input: ImportInput): Promise<ImportedQuiz> {
+    const b = input.business;
+    const d = await this.json<LlmImport>(
+      `Tu transformes FIDÈLEMENT un quiz existant (copié depuis un document) en données structurées, pour ${b.name} (${b.activityType}, ${b.industry}).
+Règles : garde la formulation des questions et des réponses (corrige seulement les fautes évidentes) ; n'invente aucune question. S'il manque des profils de résultat, propose-en 3 cohérents et dis-le dans "notes". Si le texte n'a pas de réponses à choisir mais des affirmations à noter sur une échelle, utilise "kind":"wheel" avec des domaines (rubriques du texte).
+Format quiz à profils : {"kind":"profiles","title":"…","description":"…","introduction":"…","profiles":[{"name":"…","description":"…","resultTitle":"…","resultContent":"…","strengths":[],"improvementAreas":[],"recommendations":[]}],"questions":[{"title":"…","answers":[{"label":"…","profile":0,"points":3}]}],"notes":["…"]}
+Format roue : {"kind":"wheel","title":"…","introduction":"…","scale":{"min":1,"max":10},"domains":["…"],"questions":[{"title":"…","domain":0,"reversed":false}],"profiles":[{"name":"…","domain":0,"resultContent":"…"}],"notes":["…"]}`,
+      input.text.slice(0, 20_000),
+      8000,
+    );
+    const notes = strs(d.notes, 300, 10);
+    if (d.kind === "wheel") return { config: buildWheel(d), warnings: notes };
+    const config = buildConfig(d, { brief: "", target: "", tone: "professionnel", questionCount: d.questions?.length ?? 0, business: b });
+    return { config, warnings: notes };
+  }
+
   async refineQuiz(input: RefineInput): Promise<RefineResult> {
     const b = input.business;
     const original = toCompact(input.config);
@@ -151,6 +167,42 @@ interface LlmQuiz {
   title?: string; description?: string; introduction?: string; category?: string;
   profiles?: Array<{ name?: string; description?: string; resultTitle?: string; resultContent?: string; strengths?: string[]; improvementAreas?: string[]; recommendations?: string[]; tag?: string }>;
   questions?: Array<{ title?: string; answers?: Array<{ label?: string; profile?: number; points?: number }> }>;
+}
+
+interface LlmImport extends LlmQuiz {
+  kind?: "profiles" | "wheel";
+  notes?: string[];
+  scale?: { min?: number; max?: number };
+  domains?: string[];
+  questions?: Array<{ title?: string; answers?: Array<{ label?: string; profile?: number; points?: number }>; domain?: number; reversed?: boolean }>;
+  profiles?: Array<{ name?: string; description?: string; resultTitle?: string; resultContent?: string; strengths?: string[]; improvementAreas?: string[]; recommendations?: string[]; tag?: string; domain?: number }>;
+}
+
+/** Roue importée → configuration complète (domaines, affirmations, un profil par domaine). */
+function buildWheel(d: LlmImport): QuizConfig {
+  const names = strs(d.domains, 60, 12);
+  const questions = (d.questions ?? []).filter((q) => str(q.title, 300)).slice(0, 30);
+  if (names.length < 1 || questions.length < 1) throw new AiProviderError("Le modèle n'a pas reconnu de questionnaire exploitable. Vérifiez le texte collé.");
+  const config = blankConfig({ title: str(d.title, 120) || "Roue importée" });
+  config.introduction = str(d.introduction, 1500);
+  config.scoringMode = "wheel";
+  const min = d.scale?.min === 0 ? 0 : 1;
+  const max = d.scale?.max === 5 ? 5 : 10;
+  config.wheel = { min, max, minLabel: "Pas du tout", maxLabel: "Tout à fait", pick: "weakest", lowThreshold: 40, highThreshold: 70 };
+  config.domains = names.map((n) => blankDomain(n));
+  const domainAt = (i: unknown) => config.domains![Number.isInteger(i) ? Math.max(0, Math.min(config.domains!.length - 1, i as number)) : 0]!.id;
+  config.questions = questions.map((q) => ({ ...blankScaleQuestion(str(q.title, 300), domainAt(q.domain)), ...(q.reversed ? { reversed: true } : {}) }));
+  const rawProfiles = (d.profiles ?? []).filter((p) => str(p.name, 80)).slice(0, 12);
+  config.profiles = (rawProfiles.length ? rawProfiles : config.domains.map((x, i) => ({ name: `Priorité : ${x.name.toLowerCase()}`, domain: i }))).map((p, i, all) => {
+    const prof = blankProfile(str(p.name, 80), all.length - i);
+    prof.domainId = domainAt((p as { domain?: number }).domain ?? i);
+    prof.resultTitle = prof.name;
+    prof.resultContent = str((p as { resultContent?: string }).resultContent, 3000);
+    return prof;
+  });
+  config.result.fallbackTitle = "Votre roue";
+  config.estimatedMinutes = estimateMinutes(config.questions.length);
+  return config;
 }
 
 interface LlmCompact {

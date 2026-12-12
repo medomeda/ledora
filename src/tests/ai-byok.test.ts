@@ -237,3 +237,28 @@ describe("IA : libre choix entre le modèle de la plateforme et le sien", () => 
     await expect(resolveAi(fakeDb(w.s), ctx)).rejects.toThrow(/plus lisible/);
   });
 });
+
+describe("IA : import d'un quiz collé", () => {
+  it("avec un vrai modèle : quiz à profils et roue par domaines, notes transmises à l'utilisateur", async () => {
+    const profiles = JSON.stringify({ kind: "profiles", title: "Quel investisseur êtes-vous ?", introduction: "Test", profiles: [{ name: "Audacieux", resultContent: "a" }, { name: "Prudent", resultContent: "b" }], questions: [{ title: "Bourse en baisse ?", answers: [{ label: "J'achète", profile: 0, points: 3 }, { label: "Je vends", profile: 1, points: 1 }] }], notes: ["Profils proposés par l'IA"] });
+    const r = await createLlmProvider("openai", "sk-abcdefghijkl", "m", fakeFetch("openai", () => profiles).impl).importQuiz({ text: "1. Bourse en baisse ?\n- J'achète\n- Je vends", business });
+    expect(r.config.questions[0]!.options.map((o) => o.label)).toEqual(["J'achète", "Je vends"]);
+    expect(r.config.profiles.map((p) => p.name)).toEqual(["Audacieux", "Prudent"]);
+    expect(r.warnings).toEqual(["Profils proposés par l'IA"]);
+
+    const wheel = JSON.stringify({ kind: "wheel", title: "Roue", scale: { min: 1, max: 5 }, domains: ["Finances", "Santé"], questions: [{ title: "Je suis serein", domain: 0 }, { title: "Je suis fatigué", domain: 1, reversed: true }], profiles: [{ name: "Priorité finances", domain: 0 }, { name: "Priorité santé", domain: 1 }] });
+    const w = await createLlmProvider("anthropic", "sk-ant-abcdefghij", "m", fakeFetch("anthropic", () => wheel).impl).importQuiz({ text: "Finances :\nJe suis serein\nSanté :\nJe suis fatigué", business });
+    expect(w.config.scoringMode).toBe("wheel");
+    expect(w.config.wheel).toMatchObject({ min: 1, max: 5 });
+    expect(w.config.questions.map((q) => [q.type, q.domainId === w.config.domains![q.reversed ? 1 : 0]!.id, !!q.reversed])).toEqual([["scale", true, false], ["scale", true, true]]);
+    expect(w.config.profiles.map((p) => p.domainId)).toEqual(w.config.domains!.map((d) => d.id));
+  });
+
+  it("sans vrai modèle : la lecture par règles prend le relais, et explique l'échec", async () => {
+    const { MockAiProvider } = await import("@/services/ai/mock-provider");
+    const r = await new MockAiProvider().importQuiz({ text: "Mon test\n1. Aimez-vous lire ?\n- Oui\n- Non", business });
+    expect(r.config.questions).toHaveLength(1);
+    expect(r.config.profiles[0]!.ctaUrl).toBe(business.bookingUrl);
+    await expect(new MockAiProvider().importQuiz({ text: "rien à voir ici", business })).rejects.toBeInstanceOf(AiProviderError);
+  });
+});
