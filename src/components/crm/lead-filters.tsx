@@ -7,12 +7,6 @@ import { Input, Select } from "@/components/ui/input";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER } from "@/lib/constants/labels";
 import type { ProfileFilterOption, QuizFilterOption } from "@/services/lead.service";
 
-const GROUPS: Array<{ status: QuizFilterOption["status"]; label: string }> = [
-  { status: "published", label: "Publiés" },
-  { status: "draft", label: "Brouillons" },
-  { status: "archived", label: "Archivés" },
-];
-
 const PERIODS = [
   { days: "7", label: "7 derniers jours" },
   { days: "30", label: "30 derniers jours" },
@@ -68,10 +62,7 @@ export function LeadFilters({ quizzes, profiles, tags }: { quizzes: QuizFilterOp
       </form>
       <Select aria-label="Quiz" value={quizId} onChange={(e) => apply({ quiz: e.target.value, profile: "" })} className="sm:w-auto sm:max-w-64">
         <option value="">Tous les quiz</option>
-        {GROUPS.map((g) => {
-          const items = quizzes.filter((x) => x.status === g.status);
-          return items.length ? <optgroup key={g.status} label={g.label}>{items.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</optgroup> : null;
-        })}
+        {quizzes.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}
       </Select>
       {quiz && (
         <Select aria-label="Profil obtenu" value={profileId} onChange={(e) => set("profile", e.target.value)} className="sm:w-auto">
