@@ -2,7 +2,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { updateSettingsAction } from "@/actions/admin";
+import { updateSettingsAction } from "@/components/admin/guarded-actions";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { Switch, Textarea } from "@/components/ui/input";

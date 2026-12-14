@@ -40,7 +40,7 @@ function PasswordInput({ id, invalid, autoComplete, ...rest }: { id: string; inv
   );
 }
 
-export function LoginForm({ next, reset, showDemo, showDemoAdmin = true }: { next?: string; reset?: boolean; showDemo: boolean; /** Faux quand un administrateur personnalisé existe : le compte public admin@leadora.app n'est plus proposé. */ showDemoAdmin?: boolean }) {
+export function LoginForm({ next, reset, expired, showDemo, showDemoAdmin = true }: { next?: string; reset?: boolean; /** Arrivée après expiration de la session (inactivité ou durée maximale). */ expired?: boolean; showDemo: boolean; /** Faux quand un administrateur personnalisé existe : le compte public admin@leadora.app n'est plus proposé. */ showDemoAdmin?: boolean }) {
   type V = z.input<typeof loginSchema>;
   const { register, handleSubmit, setError, setValue, formState: { errors } } = useForm<V>({ resolver: zodResolver(loginSchema), defaultValues: { email: "", password: "", next } });
   const { formError, handle, clear } = useServerErrors<V>(setError);
@@ -48,6 +48,7 @@ export function LoginForm({ next, reset, showDemo, showDemoAdmin = true }: { nex
   return (
     <form onSubmit={handleSubmit((v) => { clear(); start(async () => handle(await loginAction(v))); })} className="space-y-4" noValidate>
       {reset && <Alert tone="success" title="Mot de passe modifié">Connectez-vous avec votre nouveau mot de passe.</Alert>}
+      {expired && !reset && <Alert tone="info" title="Session expirée">Par sécurité, vous avez été déconnecté après une période d'inactivité. Reconnectez-vous pour continuer.</Alert>}
       {formError && <Alert tone="error">{formError}</Alert>}
       <Field label="Email" htmlFor="email" error={errors.email?.message}>
         <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...register("email")} />

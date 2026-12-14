@@ -3,7 +3,7 @@ import { Gavel } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { moderateQuizAction } from "@/actions/admin";
+import { moderateQuizAction } from "@/components/admin/guarded-actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Field } from "@/components/ui/field";

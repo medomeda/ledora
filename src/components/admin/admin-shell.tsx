@@ -1,4 +1,7 @@
 "use client";
+import { ReauthDialog } from "@/components/admin/reauth";
+import { IdleWatcher } from "@/components/layout/idle-watcher";
+import { SESSION_POLICY } from "@/lib/auth/policy";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ArrowLeft, Building2, Gauge, LogOut, Menu, ScrollText, SlidersHorizontal, Target, Tags, UsersRound, X } from "lucide-react";
 import Link from "next/link";
@@ -82,6 +85,8 @@ export function AdminShell({ user, roleLabel, permissions, hasWorkspace, demo, c
           <Link href="/admin/profil" aria-label="Mon profil" className="ml-auto flex size-8 items-center justify-center rounded-full bg-accent text-xs font-semibold text-primary">{initials(user.firstName, user.lastName)}</Link>
         </header>
         <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        <ReauthDialog />
+        <IdleWatcher idleMs={SESSION_POLICY.staff.idleMs} />
       </div>
     </div>
   );

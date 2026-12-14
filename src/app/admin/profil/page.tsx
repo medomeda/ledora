@@ -1,6 +1,8 @@
 import { Check } from "lucide-react";
 import type { Metadata } from "next";
 import { PasswordForm, ProfileForm } from "@/components/forms/profile-forms";
+import { SessionsList } from "@/components/forms/sessions-list";
+import { myDevices } from "@/server/devices";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
@@ -17,6 +19,7 @@ export default async function AdminProfilePage() {
   const session = await requireStaffUser("/admin/profil");
   const user = await read({ account: session.id }, (s) => s.users.find((u) => u.id === session.id)!);
   const role = STAFF_ROLE_INFO[user.role as StaffRole];
+  const devices = await myDevices(session.id);
   return (
     <div className="max-w-3xl space-y-6">
       <PageHeader title="Mon profil" description="Vos informations, votre rôle dans l'équipe et votre mot de passe." />
@@ -53,6 +56,11 @@ export default async function AdminProfilePage() {
       <Card>
         <CardHeader><div><CardTitle>Mot de passe</CardTitle><CardDescription>Vos autres sessions seront fermées après le changement.</CardDescription></div></CardHeader>
         <CardBody><PasswordForm /></CardBody>
+      </Card>
+
+      <Card>
+        <CardHeader><div><CardTitle>Appareils connectés</CardTitle><CardDescription>Par sécurité, l&apos;administration vous déconnecte après 30 minutes sans activité, et au plus tard 24 heures après la connexion.</CardDescription></div></CardHeader>
+        <CardBody><SessionsList rows={devices} /></CardBody>
       </Card>
     </div>
   );

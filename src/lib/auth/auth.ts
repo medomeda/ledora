@@ -20,7 +20,8 @@ import { sendMail } from "@/server/mailer";
  *    puis la session est ouverte par `signInEmail` ;
  *  - les liens de réinitialisation émis par l'administration (services) ont le format de Better Auth.
  */
-const SESSION_TTL_S = 14 * 24 * 3600;
+/** Durée de vie côté Better Auth (renouvelée chaque jour d'activité) = inactivité maximale des clients ; les règles plus strictes (équipe, durée maximale) sont appliquées par lib/auth/session.ts. */
+const SESSION_TTL_S = 7 * 24 * 3600;
 
 function secret(): string {
   const s = process.env.BETTER_AUTH_SECRET;

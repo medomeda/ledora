@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { changePlanAction, deleteAccountAction, issueResetLinkAction, reactivateAccountAction, revokeSessionsAction, suspendAccountAction, verifyEmailAction } from "@/actions/admin";
+import { changePlanAction, deleteAccountAction, issueResetLinkAction, reactivateAccountAction, revokeSessionsAction, suspendAccountAction, verifyEmailAction } from "@/components/admin/guarded-actions";
 import { Alert } from "@/components/ui/feedback";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog, Dialog, DialogContent } from "@/components/ui/dialog";

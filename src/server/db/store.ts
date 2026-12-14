@@ -32,6 +32,7 @@ export interface SessionRow {
   expiresAt: string;
   ipAddress: string | null;
   userAgent: string | null;
+  reauthAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }

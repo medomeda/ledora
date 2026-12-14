@@ -48,6 +48,8 @@ export const sessions = pgTable("sessions", {
   expiresAt: ts("expires_at").notNull(),
   ipAddress: text("ip_address"),
   userAgent: text("user_agent"),
+  /** Dernière ressaisie du mot de passe (actions sensibles de l'administration). */
+  reauthAt: ts("reauth_at"),
   createdAt: ts("created_at").notNull(),
   updatedAt: ts("updated_at").notNull(),
 }, (t) => [uniqueIndex("sessions_token_uq").on(t.token), index("sessions_user_idx").on(t.userId)]);
@@ -246,3 +248,18 @@ export const platformSettings = pgTable("platform_settings", {
   id: integer("id").primaryKey(),
   data: jsonb("data").$type<unknown>().notNull(),
 });
+
+/**
+ * Journal des connexions (réussies, refusées, bloquées, expirées, déconnexions…). Hors du modèle en mémoire (DbState) : il est écrit
+ * et lu directement, et n'est pas lié par clé étrangère aux utilisateurs, pour survivre à la suppression d'un compte.
+ */
+export const authEvents = pgTable("auth_events", {
+  id: text("id").primaryKey(),
+  userId: text("user_id"),
+  email: text("email").notNull(),
+  type: text("type").notNull(),
+  ip: text("ip"),
+  userAgent: text("user_agent"),
+  detail: text("detail").notNull().default(""),
+  createdAt: ts("created_at").notNull(),
+}, (t) => [index("auth_events_created_idx").on(t.createdAt), index("auth_events_user_idx").on(t.userId)]);

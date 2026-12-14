@@ -2,7 +2,7 @@
 import { RotateCcw } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { resetDemoAction } from "@/actions/admin";
+import { resetDemoAction } from "@/components/admin/guarded-actions";
 import { Button } from "@/components/ui/button";
 import { Card, CardBody, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/dialog";

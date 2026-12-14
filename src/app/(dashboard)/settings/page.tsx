@@ -7,6 +7,8 @@ import { planDef } from "@/lib/constants/plans";
 import { requireUser } from "@/lib/auth/session";
 import { getFeatures } from "@/lib/features";
 import { getCredentialView, getUsage } from "@/services/ai.service";
+import { SessionsList } from "@/components/forms/sessions-list";
+import { myDevices } from "@/server/devices";
 import { AiSettingsForm } from "@/components/forms/ai-settings-form";
 import { ctxFor } from "@/server/context";
 import "@/server/bootstrap";
@@ -33,6 +35,7 @@ export default async function SettingsPage() {
     const start = new Date(ctx.now.getFullYear(), ctx.now.getMonth(), 1).toISOString();
     return { business, credential: getCredentialView(s, ctx), plan: planDef(s, business.plan), usage: getUsage(s, business, ctx.now), quizzes: s.quizzes.filter((q) => q.businessId === business.id && q.status !== "archived").length, subs: s.quizSubmissions.filter((x) => x.businessId === business.id && x.startedAt >= start).length };
   });
+  const devices = await myDevices(user.id);
   return (
     <div className="max-w-3xl space-y-6">
       <PageHeader title="Paramètres" description="Votre compte, votre sécurité et votre offre." />
@@ -43,6 +46,10 @@ export default async function SettingsPage() {
       <Card>
         <CardHeader><div><CardTitle>Mot de passe</CardTitle><CardDescription>Vos autres sessions seront fermées après le changement.</CardDescription></div></CardHeader>
         <CardBody><PasswordForm /></CardBody>
+      </Card>
+      <Card>
+        <CardHeader><div><CardTitle>Appareils connectés</CardTitle><CardDescription>Sans activité pendant 7 jours, un appareil est déconnecté ; au plus tard 30 jours après la connexion.</CardDescription></div></CardHeader>
+        <CardBody><SessionsList rows={devices} /></CardBody>
       </Card>
       <Card>
         <CardHeader>

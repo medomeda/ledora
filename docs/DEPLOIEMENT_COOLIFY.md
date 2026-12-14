@@ -151,12 +151,17 @@ confirmée par saisie de son adresse ; en-têtes `X-Frame-Options`, `nosniff`, `
 (sinon, sans fournisseur d'e-mails, il suffisait de connaître l'adresse d'un administrateur pour prendre son compte) ; (2) l'inscription
 publique de Better Auth (`/api/auth/sign-up/email`) est fermée : l'inscription passe uniquement par l'application.
 
+**Ajouts du 14/12/2026 (priorité 1)** : sessions limitées selon le rôle (équipe : 30 min d'inactivité et 24 h au plus ; clients :
+7 jours d'inactivité et 30 jours au plus, réglages dans `src/lib/auth/policy.ts`) avec déconnexion automatique de l'écran d'administration ;
+mot de passe redemandé avant les actions sensibles de l'administration (valable 15 min) ; anti force brute par e-mail + IP avec délai
+progressif (et plafonds par IP et par e-mail) ; journal des connexions (Administration → Journal → Connexions, réservé aux
+administrateurs) ; « Appareils connectés » avec déconnexion à distance (Paramètres, et Mon profil pour l'équipe) ; points d'entrée HTTP de
+Better Auth fermés sauf la confirmation d'adresse. L'anti force brute est en mémoire : un seul conteneur applicatif.
+
 **Recommandé avant d'ouvrir au public** (à mettre en place selon vos besoins) :
 - limiter `/admin` au niveau du proxy (Traefik/Coolify) : liste d'adresses IP autorisées, authentification HTTP de base, ou accès via VPN
   / Cloudflare Access — la protection la plus efficace contre les robots qui sondent `/admin` ;
 - authentification à deux facteurs pour les comptes d'équipe (non implémentée) ;
-- limiter les tentatives de connexion par adresse IP en plus de l'adresse e-mail (aujourd'hui : par e-mail uniquement, en mémoire), afin qu'on ne
-  puisse ni enchaîner les essais sur de nombreux comptes ni verrouiller l'administrateur en échouant exprès à se connecter ;
 - exiger 12 caractères minimum pour les comptes d'équipe, raccourcir leur session, ajouter un en-tête `Strict-Transport-Security` et une
   politique `Content-Security-Policy` ;
 - ne jamais laisser le mode test (mots de passe publics, réinitialisation à distance) sur l'instance qui reçoit des données réelles.

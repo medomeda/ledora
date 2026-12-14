@@ -1,11 +1,24 @@
 import "server-only";
 import type { z } from "zod";
-import { getSession, type SessionUser } from "@/lib/auth/session";
+import { isFresh } from "@/lib/auth/policy";
+import { currentSession, getSession, type SessionUser } from "@/lib/auth/session";
+import { getSessionInfo } from "@/server/auth-guard";
 import { read, tx, txv, type DbState, type Scope } from "@/server/db/store";
 import { ctxFor, type Ctx } from "@/server/context";
 import { AppError } from "@/server/errors";
 
-export type ActionResult<T = void> = { ok: true; data: T; message?: string } | { ok: false; error: string; fieldErrors?: Record<string, string> };
+export type ActionResult<T = void> = { ok: true; data: T; message?: string } | { ok: false; error: string; fieldErrors?: Record<string, string>; /** Action sensible : le mot de passe doit être ressaisi (puis l'action relancée). */ reauth?: boolean };
+
+/** Message et marqueur renvoyés quand une action sensible exige une authentification récente. */
+export const REAUTH_REQUIRED = { ok: false as const, error: "Pour cette action sensible, confirmez votre mot de passe.", reauth: true };
+
+/** Authentification récente (connexion ou mot de passe ressaisi il y a moins de 15 min) ? */
+export async function hasFreshAuth(): Promise<boolean> {
+  const session = await currentSession();
+  if (!session) return false;
+  const info = await getSessionInfo(session.id);
+  return isFresh({ createdAt: session.createdAt, reauthAt: info?.reauthAt ?? null, now: new Date() });
+}
 
 export function fieldErrorsOf(error: z.ZodError): Record<string, string> {
   const out: Record<string, string> = {};
@@ -70,16 +83,6 @@ export function rateLimit(key: string, max: number, windowMs: number): boolean {
   return hit(key, windowMs).count <= max;
 }
 
-export function failureLimiter(key: string, max: number, windowMs: number) {
-  return {
-    blocked: () => {
-      const e = attempts.get(key);
-      return !!e && e.resetAt > Date.now() && e.count >= max;
-    },
-    fail: () => void hit(key, windowMs),
-    reset: () => void attempts.delete(key),
-  };
-}
 
 /** N'autorise que des redirections internes. */
 export function safeNext(next: unknown, fallback = "/dashboard"): string {

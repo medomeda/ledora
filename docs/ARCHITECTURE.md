@@ -140,3 +140,18 @@ génériques avec code de référence.
 - **Secret** : `lib/ai/secret.ts` chiffre la clé en AES-256-GCM (clé dérivée de `AI_KEYS_SECRET`, sinon `BETTER_AUTH_SECRET`). Les services ne voient que le texte chiffré ; la clé n'est déchiffrée que le temps d'une requête, jamais renvoyée au navigateur (seuls les 4 derniers caractères sont affichés) ni écrite dans les journaux. À l'enregistrement, la clé est testée auprès du fournisseur (une clé fausse n'est pas stockée) avec limitation de fréquence.
 - **Confidentialité** : seuls le contexte de l'activité et le contenu du quiz sont envoyés au modèle (l'image de couverture et les données de prospects ne le sont jamais).
 - Le modèle renvoie un JSON ; `refineQuiz` applique la proposition SUR le quiz d'origine (design, image, capture, liens et identifiants conservés) et le créateur la soumet à l'utilisateur avant tout enregistrement.
+
+
+## Sécurité des sessions et des connexions
+
+- **Politique de session** (`lib/auth/policy.ts`) appliquée à chaque requête par `lib/auth/session.ts` (`loadSession`) : inactivité et
+  durée maximale selon le rôle (équipe 30 min / 24 h, clients 7 j / 30 j). Une session expirée est supprimée en base, l'événement est
+  journalisé et la connexion affiche « Session expirée ». L'activité (`sessions.updated_at`) est écrite au plus une fois par minute ;
+  l'interface d'administration envoie un signal de présence (`keepAliveAction`) et se recharge après le délai d'inactivité.
+- **Actions sensibles de l'administration** : `sensitive()` dans `actions/admin.ts` exige une authentification de moins de 15 min
+  (connexion ou `sessions.reauth_at`) ; sinon `reauth: true`, et l'interface (`components/admin/reauth.tsx`, `guarded-actions.ts`)
+  demande le mot de passe puis relance l'action.
+- **Anti force brute** (`lib/security/throttle.ts`) : e-mail + IP (délai qui double après 5 échecs, 15 min au plus), IP seule (30 échecs /
+  15 min), e-mail seul (50 échecs / h). En mémoire : un seul conteneur.
+- **Journal des connexions** : table `auth_events`, écrite et lue directement (`server/auth-guard.ts`), hors du modèle en mémoire.
+- **Better Auth** n'est appelé que côté serveur ; `/api/auth/*` ne laisse passer que `GET /verify-email`.

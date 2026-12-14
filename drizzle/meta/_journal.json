@@ -29,6 +29,13 @@
       "when": 1797083746288,
       "tag": "0003_roue_domaines",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797246589431,
+      "tag": "0004_securite_sessions",
+      "breakpoints": true
     }
   ]
 }
