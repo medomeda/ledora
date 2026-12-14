@@ -64,8 +64,9 @@ export function PublishStep({ config, quiz, issues, goTo, slug, onSlugChange, sl
         <Field label="Lien du quiz" htmlFor="slug" error={slugError ?? undefined} hint={neverPublished ? "Vous pouvez modifier la fin de l'adresse tant que le quiz n'a jamais été publié." : "L'adresse est figée : les liens déjà partagés continueront de fonctionner."}>
           <div className="flex flex-col gap-2 sm:flex-row">
             <div className="flex min-w-0 flex-1 items-center rounded-lg border border-input bg-card text-sm">
-              <span className="hidden truncate pl-3 text-muted-foreground sm:block">{origin}/q/</span>
-              <Input id="slug" value={slug} disabled={!neverPublished} onChange={(e) => onSlugChange(e.target.value)} className="border-0 bg-transparent focus-visible:outline-0" />
+              {/* Le domaine garde sa largeur naturelle (il n'est coupé qu'au-delà de 70 % de la zone, adresse complète en infobulle). */}
+              <span className="max-w-[70%] shrink-0 truncate whitespace-nowrap pl-3 text-muted-foreground" title={`${origin}/q/${slug}`}>{origin}/q/</span>
+              <Input id="slug" value={slug} disabled={!neverPublished} onChange={(e) => onSlugChange(e.target.value)} className="min-w-[7rem] flex-1 border-0 bg-transparent pl-0.5 focus-visible:outline-0" />
             </div>
             <Button variant="outline" onClick={() => copy(url)} disabled={!published}><Copy /> Copier</Button>
             {published && <Button variant="outline" asChild><a href={`/q/${slug}`} target="_blank" rel="noopener noreferrer"><ExternalLink /> Ouvrir</a></Button>}
