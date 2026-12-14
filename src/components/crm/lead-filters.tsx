@@ -5,9 +5,7 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { LEAD_STATUS_LABELS, LEAD_STATUS_ORDER } from "@/lib/constants/labels";
-import { fmtDate } from "@/lib/utils/dates";
 import type { ProfileFilterOption, QuizFilterOption } from "@/services/lead.service";
-import type { LeadStatus } from "@/types/domain";
 
 const GROUPS: Array<{ status: QuizFilterOption["status"]; label: string }> = [
   { status: "published", label: "Publiés" },
@@ -15,9 +13,24 @@ const GROUPS: Array<{ status: QuizFilterOption["status"]; label: string }> = [
   { status: "archived", label: "Archivés" },
 ];
 
+const PERIODS = [
+  { days: "7", label: "7 derniers jours" },
+  { days: "30", label: "30 derniers jours" },
+  { days: "90", label: "90 derniers jours" },
+];
+
+/** Date du jour moins n jours, au format AAAA-MM-JJ (heure locale). */
+function daysAgo(n: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+const FILTER_KEYS = ["q", "quiz", "profile", "status", "tag", "from", "to", "multiple"];
+
 /**
- * Filtres du CRM : l'état vit dans l'URL (partageable, rechargeable).
- * Les profils étant propres à chaque quiz, le filtre « Profil » ne s'ouvre qu'une fois un quiz choisi, et ne propose que SES profils.
+ * Filtres du CRM sur une seule ligne ; l'état vit dans l'URL (partageable, rechargeable).
+ * Les profils étant propres à chaque quiz, le filtre « Profil » n'apparaît qu'une fois un quiz choisi.
  */
 export function LeadFilters({ quizzes, profiles, tags }: { quizzes: QuizFilterOption[]; profiles: ProfileFilterOption[]; tags: Array<{ id: string; name: string }> }) {
   const router = useRouter();
@@ -40,58 +53,52 @@ export function LeadFilters({ quizzes, profiles, tags }: { quizzes: QuizFilterOp
 
   const quizId = sp.get("quiz") ?? "";
   const quiz = quizzes.find((x) => x.id === quizId);
-  const profile = profiles.find((x) => x.id === sp.get("profile"));
-  const status = sp.get("status") as LeadStatus | null;
-  const tag = tags.find((x) => x.id === sp.get("tag"));
-
-  // Rappel des filtres actifs : chacun se retire d'un clic (retirer le quiz retire aussi le profil, qui en dépend).
-  const chips: Array<{ label: string; clear: Record<string, string> }> = [];
-  if (urlQ) chips.push({ label: `« ${urlQ} »`, clear: { q: "" } });
-  if (quiz) chips.push({ label: `Quiz : ${quiz.title}`, clear: { quiz: "", profile: "" } });
-  if (profile) chips.push({ label: `Profil : ${profile.name}`, clear: { profile: "" } });
-  if (status && LEAD_STATUS_LABELS[status]) chips.push({ label: `Statut : ${LEAD_STATUS_LABELS[status]}`, clear: { status: "" } });
-  if (tag) chips.push({ label: `Tag : ${tag.name}`, clear: { tag: "" } });
-  if (sp.get("from")) chips.push({ label: `Depuis le ${fmtDate(`${sp.get("from")}T12:00:00`)}`, clear: { from: "" } });
-  if (sp.get("to")) chips.push({ label: `Jusqu'au ${fmtDate(`${sp.get("to")}T12:00:00`)}`, clear: { to: "" } });
-  if (sp.get("multiple") === "1") chips.push({ label: "Plusieurs participations", clear: { multiple: "" } });
+  const profileId = profiles.some((x) => x.id === sp.get("profile")) ? sp.get("profile")! : "";
+  const from = sp.get("from") ?? "";
+  const to = sp.get("to") ?? "";
+  // La période choisie se retrouve depuis la date de début ; une plage saisie autrement reste affichée comme « personnalisée ».
+  const period = !from && !to ? "" : (!to && PERIODS.find((p) => daysAgo(Number(p.days)) === from)?.days) || "custom";
+  const active = FILTER_KEYS.some((k) => sp.get(k));
 
   return (
-    <div className="space-y-3">
-      <form role="search" onSubmit={(e) => { e.preventDefault(); set("q", q.trim()); }} className="relative">
+    <div className="grid grid-cols-2 items-center gap-2 sm:flex sm:flex-wrap">
+      <form role="search" onSubmit={(e) => { e.preventDefault(); set("q", q.trim()); }} className="relative col-span-2 min-w-48 sm:flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input aria-label="Rechercher par nom ou email" placeholder="Rechercher par nom ou email…" value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => q.trim() !== urlQ && set("q", q.trim())} className="pl-9" />
+        <Input aria-label="Rechercher par nom ou email" placeholder="Nom ou email…" value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => q.trim() !== urlQ && set("q", q.trim())} className="pl-9" />
       </form>
-      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,2fr)_minmax(0,1.25fr)_minmax(0,1.25fr)]">
-        <Select aria-label="Quiz" value={quizId} onChange={(e) => apply({ quiz: e.target.value, profile: "" })}>
-          <option value="">Tous les quiz</option>
-          {GROUPS.map((g) => {
-            const items = quizzes.filter((x) => x.status === g.status);
-            return items.length ? <optgroup key={g.status} label={g.label}>{items.map((x) => <option key={x.id} value={x.id}>{x.title} ({x.leads})</option>)}</optgroup> : null;
-          })}
-        </Select>
-        <Select aria-label="Profil obtenu" value={profile ? profile.id : ""} disabled={!quiz} title={quiz ? undefined : "Les profils sont propres à chaque quiz : choisissez d'abord un quiz."} onChange={(e) => set("profile", e.target.value)} className="disabled:cursor-not-allowed">
-          <option value="">{quiz ? "Tous les profils de ce quiz" : "Profil : choisissez d'abord un quiz"}</option>
+      <Select aria-label="Quiz" value={quizId} onChange={(e) => apply({ quiz: e.target.value, profile: "" })} className="sm:w-auto sm:max-w-64">
+        <option value="">Tous les quiz</option>
+        {GROUPS.map((g) => {
+          const items = quizzes.filter((x) => x.status === g.status);
+          return items.length ? <optgroup key={g.status} label={g.label}>{items.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</optgroup> : null;
+        })}
+      </Select>
+      {quiz && (
+        <Select aria-label="Profil obtenu" value={profileId} onChange={(e) => set("profile", e.target.value)} className="sm:w-auto">
+          <option value="">Tous les profils</option>
           {profiles.map((x) => <option key={x.id} value={x.id} disabled={x.leads === 0}>{x.name}{x.removed ? " (supprimé)" : ""} ({x.leads})</option>)}
         </Select>
-        <Select aria-label="Statut" value={status ?? ""} onChange={(e) => set("status", e.target.value)}><option value="">Tous les statuts</option>{LEAD_STATUS_ORDER.map((x) => <option key={x} value={x}>{LEAD_STATUS_LABELS[x]}</option>)}</Select>
-        <Select aria-label="Tag" value={tag ? tag.id : ""} onChange={(e) => set("tag", e.target.value)}><option value="">Tous les tags</option>{tags.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
-      </div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <label className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">Inscrits du</span><Input type="date" aria-label="Inscrit depuis le" value={sp.get("from") ?? ""} onChange={(e) => set("from", e.target.value)} className="h-9 w-40" /></label>
-        <label className="flex items-center gap-2 text-sm"><span className="text-muted-foreground">au</span><Input type="date" aria-label="Inscrit jusqu'au" value={sp.get("to") ?? ""} onChange={(e) => set("to", e.target.value)} className="h-9 w-40" /></label>
-        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={sp.get("multiple") === "1"} onChange={(e) => set("multiple", e.target.checked ? "1" : "")} className="size-4 accent-[var(--primary)]" /> Plusieurs participations seulement</label>
-      </div>
-      {chips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Filtres actifs">
-          {chips.map((c) => (
-            <span key={c.label} className="inline-flex max-w-full items-center gap-1 rounded-full bg-muted py-1 pl-3 pr-1 text-xs">
-              <span className="truncate">{c.label}</span>
-              <button type="button" aria-label={`Retirer le filtre ${c.label}`} onClick={() => apply(c.clear)} className="rounded-full p-0.5 hover:bg-black/10"><X className="size-3" /></button>
-            </span>
-          ))}
-          <Button variant="ghost" size="sm" onClick={() => router.replace(pathname)}>Tout effacer</Button>
-        </div>
       )}
+      <Select aria-label="Statut" value={sp.get("status") ?? ""} onChange={(e) => set("status", e.target.value)} className="sm:w-auto">
+        <option value="">Tous les statuts</option>
+        {LEAD_STATUS_ORDER.map((x) => <option key={x} value={x}>{LEAD_STATUS_LABELS[x]}</option>)}
+      </Select>
+      {tags.length > 0 && (
+        <Select aria-label="Tag" value={tags.some((x) => x.id === sp.get("tag")) ? sp.get("tag")! : ""} onChange={(e) => set("tag", e.target.value)} className="sm:w-auto sm:max-w-44">
+          <option value="">Tous les tags</option>
+          {tags.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        </Select>
+      )}
+      <Select aria-label="Période d'inscription" value={period} onChange={(e) => e.target.value !== "custom" && apply({ from: e.target.value ? daysAgo(Number(e.target.value)) : "", to: "" })} className="sm:w-auto">
+        <option value="">Toutes les dates</option>
+        {PERIODS.map((p) => <option key={p.days} value={p.days}>{p.label}</option>)}
+        {period === "custom" && <option value="custom">Période personnalisée</option>}
+      </Select>
+      <label className="flex h-10 items-center gap-2 px-1 text-sm whitespace-nowrap">
+        <input type="checkbox" checked={sp.get("multiple") === "1"} onChange={(e) => set("multiple", e.target.checked ? "1" : "")} className="size-4 accent-[var(--primary)]" />
+        Plusieurs participations
+      </label>
+      {active && <Button variant="ghost" size="sm" onClick={() => router.replace(pathname)}><X /> Effacer</Button>}
     </div>
   );
 }
