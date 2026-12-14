@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ctxFor } from "@/server/context";
 import { register } from "@/services/auth.service";
 import { getDashboard, getQuizStats } from "@/services/analytics.service";
-import { addLeadTag, addNote, deleteLead, deleteNote, getLead, listLeads, listTags, removeLeadTag, updateLeadStatus } from "@/services/lead.service";
+import { addLeadTag, addNote, deleteLead, deleteNote, getLead, listLeads, listTags, profileFilterOptions, quizFilterOptions, removeLeadTag, updateLeadStatus } from "@/services/lead.service";
 import { completeQuiz, startQuiz, trackVisit } from "@/services/public.service";
 import { createQuiz, publishQuiz, saveQuizConfig } from "@/services/quiz.service";
 import { answersFor, contact, publishedQuiz, sampleConfig } from "@/tests/helpers";
@@ -55,7 +55,7 @@ describe("CRM", () => {
     expect(page1.rows).toHaveLength(10);
     expect(listLeads(w.s, w.ctx, { pageSize: 10, page: 99 }).page).toBe(3);
     expect(listLeads(w.s, w.ctx, { q: "p7@" }).total).toBe(1);
-    expect(listLeads(w.s, w.ctx, { profile: w.quiz.config.profiles[1]!.name }).total).toBe(8);
+    expect(listLeads(w.s, w.ctx, { quizId: w.quiz.id, profileId: w.quiz.config.profiles[1]!.id }).total).toBe(8);
     expect(listLeads(w.s, w.ctx, { quizId: w.quiz.id }).total).toBe(25);
     expect(listLeads(w.s, w.ctx, { quizId: "autre" }).total).toBe(0);
     const id = w.s.leads[0]!.id;
@@ -164,5 +164,45 @@ describe("statistiques", () => {
     const { user } = register(w.s, { firstName: "Autre", lastName: "X", email: "autre@test.dev", password: "Motdepasse1" });
     expect(() => getQuizStats(w.s, ctxFor(user.id), w.quiz.id)).toThrow(/introuvable/);
     expect(getDashboard(w.s, ctxFor(user.id)).kpis.totalQuizzes).toBe(0);
+  });
+});
+
+describe("CRM : filtres quiz et profil", () => {
+  it("propose les profils du SEUL quiz choisi, sous leur nom actuel, avec le nombre de prospects", () => {
+    const w = publishedQuiz();
+    for (let i = 0; i < 6; i++) participate(w, `session-pf-${String(i).padStart(7, "0")}`, `pf${i}@example.com`, i % 3);
+    // Un second quiz du même espace, dont un profil porte le MÊME nom que dans le premier : il ne doit pas s'y mêler.
+    const other = createQuiz(w.s, w.ctx, { title: "Autre quiz", config: sampleConfig(3) });
+    publishQuiz(w.s, w.ctx, other.id);
+    const p0 = w.quiz.config.profiles[0]!;
+    // Profil renommé après coup : un seul choix, sous le nouveau nom.
+    const renamed = structuredClone(w.s.quizzes.find((q) => q.id === w.quiz.id)!.config);
+    renamed.profiles[0]!.name = "Nouveau nom";
+    saveQuizConfig(w.s, w.ctx, w.quiz.id, renamed);
+
+    const opts = profileFilterOptions(w.s, w.ctx, w.quiz.id);
+    expect(opts.map((o) => [o.name, o.leads])).toEqual(expect.arrayContaining([["Nouveau nom", 2]]));
+    expect(opts.filter((o) => o.id === p0.id)).toHaveLength(1);
+    expect(opts.every((o) => w.quiz.config.profiles.some((p) => p.id === o.id))).toBe(true);
+    expect(profileFilterOptions(w.s, w.ctx, other.id).every((o) => o.leads === 0)).toBe(true);
+    expect(profileFilterOptions(w.s, w.ctx, "inconnu")).toEqual([]);
+    // Filtre : quiz + profil (par identifiant).
+    expect(listLeads(w.s, w.ctx, { quizId: w.quiz.id, profileId: p0.id }).total).toBe(2);
+    expect(listLeads(w.s, w.ctx, { quizId: other.id, profileId: p0.id }).total).toBe(0);
+  });
+
+  it("garde un profil supprimé s'il a été obtenu, et classe les quiz publiés d'abord avec leurs effectifs", () => {
+    const w = publishedQuiz();
+    participate(w, "session-pd-0000001", "a@example.com", 0);
+    const cfg = structuredClone(w.s.quizzes.find((q) => q.id === w.quiz.id)!.config);
+    const removedId = cfg.profiles[0]!.id;
+    cfg.profiles = cfg.profiles.slice(1);
+    saveQuizConfig(w.s, w.ctx, w.quiz.id, cfg);
+    const opts = profileFilterOptions(w.s, w.ctx, w.quiz.id);
+    expect(opts.find((o) => o.id === removedId)).toMatchObject({ removed: true, leads: 1 });
+    createQuiz(w.s, w.ctx, { title: "Brouillon", config: sampleConfig(3) });
+    const quizzes = quizFilterOptions(w.s, w.ctx);
+    expect(quizzes[0]).toMatchObject({ id: w.quiz.id, status: "published", leads: 1 });
+    expect(quizzes[1]).toMatchObject({ title: "Brouillon", status: "draft", leads: 0 });
   });
 });

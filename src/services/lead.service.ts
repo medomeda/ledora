@@ -66,7 +66,8 @@ export function attachTag(s: DbState, lead: Lead, tag: Tag) {
 export interface LeadFilters {
   q?: string;
   quizId?: string;
-  profile?: string;
+  /** Identifiant du profil obtenu : n'a de sens qu'avec `quizId` (les profils sont propres à chaque quiz). */
+  profileId?: string;
   status?: LeadStatus;
   /** Prospects ayant participé à plusieurs quiz (ou plusieurs fois). */
   multiple?: boolean;
@@ -140,11 +141,10 @@ export function listLeads(s: Readonly<DbState>, ctx: Ctx, f: LeadFilters = {}): 
   if (f.tagId) rows = rows.filter((l) => s.leadTags.some((lt) => lt.leadId === l.id && lt.tagId === f.tagId));
   if (f.from) rows = rows.filter((l) => l.createdAt >= `${f.from}T00:00:00`);
   if (f.to) rows = rows.filter((l) => l.createdAt <= `${f.to}T23:59:59.999`);
-  if (f.quizId || f.profile) {
-    rows = rows.filter((l) => {
-      const subs = s.quizSubmissions.filter((x) => x.leadId === l.id && x.status === "completed");
-      return subs.some((x) => (!f.quizId || x.quizId === f.quizId) && (!f.profile || x.profileName === f.profile));
-    });
+  if (f.quizId) {
+    // Un prospect correspond s'il a TERMINÉ ce quiz (et, si un profil est demandé, obtenu ce profil lors d'une de ses participations).
+    const profileId = f.profileId;
+    rows = rows.filter((l) => s.quizSubmissions.some((x) => x.leadId === l.id && x.status === "completed" && x.quizId === f.quizId && (!profileId || x.profileId === profileId)));
   }
   rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   const pageSize = f.pageSize ?? 20;
@@ -154,10 +154,37 @@ export function listLeads(s: Readonly<DbState>, ctx: Ctx, f: LeadFilters = {}): 
   return { rows: rows.slice((page - 1) * pageSize, page * pageSize).map((l) => toRow(s, l)), total, page, pages, pageSize };
 }
 
-/** Noms de profils connus (toutes versions confondues) — alimente le filtre « Profil ». */
-export function listProfileNames(s: Readonly<DbState>, ctx: Ctx): string[] {
+export interface QuizFilterOption { id: string; title: string; status: "published" | "draft" | "archived"; leads: number }
+
+/** Quiz proposés dans le filtre : avec le nombre de prospects qui les ont terminés ; publiés d'abord, puis les plus fournis. */
+export function quizFilterOptions(s: Readonly<DbState>, ctx: Ctx): QuizFilterOption[] {
   const business = requireBusiness(s, ctx);
-  return [...new Set(s.quizSubmissions.filter((x) => x.businessId === business.id && x.profileName).map((x) => x.profileName!))].sort((a, b) => a.localeCompare(b, "fr"));
+  const order = { published: 0, draft: 1, archived: 2 } as const;
+  return s.quizzes
+    .filter((q) => q.businessId === business.id)
+    .map((q) => ({ id: q.id, title: q.config.title || "Quiz sans titre", status: q.status, leads: new Set(s.quizSubmissions.filter((x) => x.quizId === q.id && x.status === "completed" && x.leadId).map((x) => x.leadId)).size }))
+    .sort((a, b) => order[a.status] - order[b.status] || b.leads - a.leads || a.title.localeCompare(b.title, "fr"));
+}
+
+export interface ProfileFilterOption { id: string; name: string; leads: number; removed: boolean }
+
+/**
+ * Profils d'UN quiz pour le filtre : ceux de sa configuration actuelle (sous leur nom actuel, même s'ils ont été renommés),
+ * plus ceux qui n'existent plus mais ont été obtenus par des prospects (marqués « supprimé »). Triés du plus fréquent au moins fréquent.
+ */
+export function profileFilterOptions(s: Readonly<DbState>, ctx: Ctx, quizId: string): ProfileFilterOption[] {
+  const business = requireBusiness(s, ctx);
+  const quiz = s.quizzes.find((q) => q.id === quizId && q.businessId === business.id);
+  if (!quiz) return [];
+  const subs = s.quizSubmissions.filter((x) => x.quizId === quiz.id && x.status === "completed" && x.leadId && x.profileId);
+  const count = (id: string) => new Set(subs.filter((x) => x.profileId === id).map((x) => x.leadId)).size;
+  const current = quiz.config.profiles.map((p) => ({ id: p.id, name: p.name || "Profil sans nom", leads: count(p.id), removed: false }));
+  const known = new Set(current.map((p) => p.id));
+  const gone = [...new Set(subs.map((x) => x.profileId!).filter((id) => !known.has(id)))].map((id) => {
+    const last = subs.filter((x) => x.profileId === id).sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))[0];
+    return { id, name: last?.profileName ?? "Profil supprimé", leads: count(id), removed: true };
+  });
+  return [...current, ...gone].sort((a, b) => Number(a.removed) - Number(b.removed) || b.leads - a.leads);
 }
 
 export function listTags(s: Readonly<DbState>, ctx: Ctx): Array<Tag & { count: number }> {
